@@ -2038,7 +2038,10 @@ def api_hook_styles():
 
 @app.get("/")
 def index():
-    return send_from_directory(app.static_folder, "index.html")
+    # sin caché: el iPhone (sobre todo la app en pantalla de inicio) a veces se queda con la versión vieja
+    r = send_from_directory(app.static_folder, "index.html", max_age=0)
+    r.headers["Cache-Control"] = "no-cache, no-store, must-revalidate"
+    return r
 
 
 @app.get("/clips/<path:name>")
