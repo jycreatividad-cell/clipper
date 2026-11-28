@@ -938,6 +938,22 @@ function toast(msg, ms) {
 
 try { $('#url').value = localStorage.getItem('url') || ''; $('#wm').value = localStorage.getItem('wm') || ''; } catch (e) {}
 
+// link mandado desde la página de prueba en Claude: ?url=<link de YouTube>. Se llena y se pide un toque para grabar.
+(() => {
+  const q = new URLSearchParams(location.search).get('url') || '';
+  if (!/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(q)) return;
+  $('#url').value = q;
+  history.replaceState(null, '', location.pathname + location.hash);
+  const box = document.createElement('div');
+  box.className = 'note'; box.style.cssText = 'margin-top:8px;padding:10px;border:1px solid #f5c66b;border-radius:10px';
+  const p = document.createElement('div'); p.textContent = '🔗 Link recibido desde Claude: ' + q; p.style.cssText = 'word-break:break-all;margin-bottom:8px';
+  const go = document.createElement('button'); go.className = 'pri'; go.textContent = '● Grabar este directo';
+  go.onclick = () => { box.remove(); $('#btnStart').click(); };
+  box.append(p, go);
+  $('#url').closest('.row').after(box);
+  setTimeout(() => { if (typeof goTab === 'function') goTab('directo'); box.scrollIntoView({block: 'center'}); }, 0);
+})();
+
 $('#btnStart').onclick = async () => {
   const url = $('#url').value.trim();
   try { localStorage.setItem('url', url); } catch (e) {}
