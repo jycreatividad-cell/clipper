@@ -414,6 +414,7 @@
           <span class="mut" id="aiHookNote" style="flex:1"></span>
         </div>
         <div class="aiopts" id="aiHookOpts"></div>
+        <label class="chk mut"><input type="checkbox" id="aiFont" checked> 🔤 Que la IA elija también la letra según el tono del clip</label>
         <label class="chk mut"><input type="checkbox" id="aiHookAuto"> 🤖 En el piloto y los clips automáticos, que la IA escriba un hook para cada clip</label>
         <div class="hookcats" id="hookCats"></div>
         <div class="row ideas" id="hookIdeas"></div>
@@ -428,9 +429,14 @@
         <div class="seg" style="margin-bottom:8px">
           <label><input type="radio" name="sgroup" value="templates" checked><span>⭐ PRO (15)</span></label>
           <label><input type="radio" name="sgroup" value="forms"><span>✍️ Formas (8)</span></label>
+          <label><input type="radio" name="sgroup" value="elegante"><span>💎 Elegantes (10)</span></label>
           <label><input type="radio" name="sgroup" value="simple"><span>Simples (10)</span></label>
         </div>
         <div class="styles" id="styles"></div>
+        <div class="row" id="fontRow" style="margin:8px 0;align-items:center">
+          <label class="f" for="hookFont" style="flex:0 0 auto;margin:0">🔤 Letra</label>
+          <select id="hookFont" style="flex:1"><option value="">La del estilo</option></select>
+        </div>
       <div id="formOpts" class="tplbox hidden">
         <label class="f" id="formLabelL">Nombre / etiqueta</label>
         <input type="text" id="formLabel" placeholder="">
@@ -772,8 +778,10 @@ try { hookStyle = localStorage.getItem('hookStyle') || 't:viral'; } catch (e) {}
 const fmtSel = () => document.querySelector('[name=fmt]:checked').value;
 const hposSel = () => document.querySelector('[name=hpos]:checked').value;
 const groupSel = () => document.querySelector('[name=sgroup]:checked').value;
-if (hookStyle.startsWith('x:')) document.querySelector('[name=sgroup][value=forms]').checked = true;
-else if (!hookStyle.startsWith('t:')) document.querySelector('[name=sgroup][value=simple]').checked = true;
+const ELEG = ['elegante', 'lujo', 'firma', 'revista', 'clasico', 'titular', 'retro', 'dulce', 'baile', 'futuro'];
+const groupOf = st => st.startsWith('t:') ? 'templates' : st.startsWith('x:') ? 'forms' : ELEG.includes(st) ? 'elegante' : 'simple';
+document.querySelector(`[name=sgroup][value=${groupOf(hookStyle)}]`).checked = true;
+const fontSel = () => (groupSel() === 'forms' || hookStyle.startsWith('x:')) ? '' : $('#hookFont').value;
 let styleData = {simple: [], templates: [], forms: []};
 const FORM_HELP = {
   'x:chat': ['Quién manda el mensaje', 'La Casa 🏠', 'Burbuja de chat. Deja vacío para el nombre por defecto.'],
@@ -799,8 +807,8 @@ function tplParams() {   // opciones editables de la plantilla elegida
 const pvUrl = (style, w, real) => '/api/hook-preview?' + new URLSearchParams(real ? {
   text: $('#hook').value, style, w, format: fmtSel(), pos: hposSel(), size: $('#hsize').value,
   mode: document.querySelector('[name=mode]:checked').value, crop: 0,
-  clip_id: current ? current.id : '', t: (vid.currentTime || 0).toFixed(1), ...tplParams()
-} : {style, w, format: fmtSel() === 'horizontal' ? 'horizontal' : 'vertical', crop: 1});
+  clip_id: current ? current.id : '', t: (vid.currentTime || 0).toFixed(1), font: fontSel(), ...tplParams()
+} : {style, w, format: fmtSel() === 'horizontal' ? 'horizontal' : 'vertical', crop: 1, font: fontSel()});
 // una sola vista previa a la vez: si llegan cambios mientras carga, solo se pide la última
 let pvBusy = false, pvNext = null;
 function loadMainPreview(url) {
@@ -814,7 +822,17 @@ function loadMainPreview(url) {
 }
 let gridKey = '';
 let styleList = [];
-fetch('/api/hook-styles').then(r => r.json()).then(d => { styleData = d; syncTplFields(); updPreview(true); });
+fetch('/api/hook-styles').then(r => r.json()).then(d => {
+  styleData = d;
+  const groups = {impacto: '💥 Impacto', elegante: '💎 Elegantes', manuscrita: '✍️ Manuscritas', divertida: '🎉 Divertidas'};
+  const keep = $('#hookFont').dataset.want || $('#hookFont').value;
+  $('#hookFont').innerHTML = '<option value="">La del estilo</option>' + Object.entries(groups).map(([g, n]) =>
+    `<optgroup label="${n}">${(d.fonts || []).filter(f => f.group === g).map(f => `<option value="${f.id}">${f.name}</option>`).join('')}</optgroup>`).join('');
+  $('#hookFont').value = keep || '';
+  syncTplFields(); updPreview(true);
+});
+$('#hookFont').addEventListener('change', () => { try { localStorage.setItem('hookFont', $('#hookFont').value); } catch (e) {} updPreview(true); });
+try { $('#hookFont').dataset.want = localStorage.getItem('hookFont') || ''; } catch (e) {}
 function syncTplFields() {
   const fh = FORM_HELP[hookStyle];
   $('#formOpts').classList.toggle('hidden', !fh);
@@ -832,10 +850,13 @@ function updPreview(all) {
   pvTimer = setTimeout(() => {
     all = pvAll; pvAll = false;
     $('#hsizeV').textContent = $('#hsize').value + '%';
-    styleList = groupSel() === 'templates' ? styleData.templates : groupSel() === 'forms' ? (styleData.forms || []) : styleData.simple;
+    const g = groupSel();
+    styleList = g === 'templates' ? styleData.templates : g === 'forms' ? (styleData.forms || [])
+      : styleData.simple.filter(x => (x.group === 'elegante') === (g === 'elegante'));
+    $('#fontRow').classList.toggle('hidden', g === 'forms');
     $('#styles').classList.toggle('tpl', groupSel() === 'templates');
     $('#styles').classList.toggle('frm', groupSel() === 'forms');
-    const key = groupSel() + '|' + (fmtSel() === 'horizontal') + '|' + styleList.length;
+    const key = g + '|' + (fmtSel() === 'horizontal') + '|' + styleList.length + '|' + fontSel();
     if ((all && key !== gridKey) || !$('#styles').children.length) {
       gridKey = key;
       $('#styles').innerHTML = styleList.map(s => `<button type="button" data-style="${s.id}" class="${s.id === hookStyle ? 'sel' : ''}">
@@ -1147,6 +1168,7 @@ function getSettings() {
   return {
     format: radio('fmt'), mode: radio('mode'), pos: +$('#pos').value, zoom: +$('#zoom').value,
     hook: $('#hook').value, hook_style: hookStyle, hook_pos: hposSel(), hook_size: +$('#hsize').value, ...tplParams(),
+    hook_font: fontSel() || null, ai_font: $('#aiFont').checked,
     hook_cat: hookCat, watermark: $('#wm').value, wm_pos: $('#wmPos').value, wm_op: +$('#wmOp').value,
     logo: $('#logoOn').checked, logo_pos: $('#logoPos').value, logo_size: +$('#logoSize').value, logo_op: +$('#logoOp').value,
     subs: $('#subs').checked && !$('#subs').disabled, subs_style: radio('substyle'), subs_pos: radio('subpos'),
@@ -1201,7 +1223,9 @@ function applyStyle(st) {
   chk('coverOn', st.cover_first); if (st.speed) setRadio('speed', st.speed);
   if (st.format) setRadio('fmt', st.format); if (st.mode) setRadio('mode', st.mode);
   if (st.hook_pos) setRadio('hpos', st.hook_pos); val('hsize', st.hook_size);
-  if (st.hook_style) { hookStyle = st.hook_style; setRadio('sgroup', st.hook_style.startsWith('t:') ? 'templates' : st.hook_style.startsWith('x:') ? 'forms' : 'simple'); }
+  if (st.hook_style) { hookStyle = st.hook_style; setRadio('sgroup', groupOf(st.hook_style)); }
+  if (st.hook_font !== undefined) { $('#hookFont').dataset.want = st.hook_font || ''; $('#hookFont').value = st.hook_font || ''; }
+  chk('aiFont', st.ai_font);
   if (st.sfx_intro !== undefined) { try { localStorage.setItem('sfxIntro', st.sfx_intro || ''); } catch (e) {} $('#sfxIntro').value = st.sfx_intro || ''; }
   if (st.hook_cat) { hookCat = st.hook_cat; renderHookCats(); }
   $('#wmOpV').textContent = $('#wmOp').value + '%';
@@ -1352,7 +1376,7 @@ $('#pushOn').onclick = async () => {
 // ---- hook con IA
 $('#aiHookBtn').onclick = async () => {
   if (!current) return;
-  const b = $('#aiHookBtn'); b.disabled = true; b.textContent = '✨ Escuchando…';
+  const b = $('#aiHookBtn'); b.disabled = true; b.textContent = '✨ Mirando el corte…';
   try {
     const {job} = await api('/api/hook-ai', {clip_id: current.id, in: inT, out: outT});
     for (let i = 0; i < 240; i++) {
@@ -1361,6 +1385,7 @@ $('#aiHookBtn').onclick = async () => {
       if (j.status === 'trabajando') { b.textContent = j.label; continue; }
       if (j.status === 'error') { alert(j.error); break; }
       const r = j.result || {};
+      if (r.escena) $('#aiHookNote').textContent = '👀 ' + r.escena;
       $('#aiHookOpts').innerHTML = (r.hooks || []).map((h, k) => `<button type="button" data-aih="${k}">${h.replace(/</g, '&lt;')}</button>`).join('');
       $('#aiHookOpts').onclick = e => {
         const x = e.target.closest('[data-aih]'); if (!x) return;
@@ -1369,6 +1394,10 @@ $('#aiHookBtn').onclick = async () => {
         if (document.querySelector('[name=sgroup]:checked').value === 'templates' && r.plantilla) {
           hookStyle = r.plantilla; syncTplFields();
           document.querySelectorAll('#styles button').forEach(y => y.classList.toggle('sel', y.dataset.style === hookStyle));
+        }
+        if ($('#aiFont').checked && r.letra && groupSel() !== 'forms') {
+          $('#hookFont').value = r.letra; try { localStorage.setItem('hookFont', r.letra); } catch (e) {}
+          updPreview(true);
         }
         document.querySelectorAll('#aiHookOpts button').forEach(y => y.classList.toggle('on', y === x));
         updCaption(); updPreview(false); updSummaries();
@@ -1745,6 +1774,7 @@ function renderLists() {
       <div class="a"><a class="btn" href="/clips/${c.file}?dl=1" title="Descargar">⬇</a>
         <button data-share="${c.id}" title="Compartir o Guardar en Fotos (TikTok, Instagram, Facebook…)">📲</button>
         <button data-pub="${c.id}" title="Publicar en TikTok, Instagram, Facebook…">🚀</button>
+        ${state.ai ? `<button data-rehook="${c.id}" title="Nuevo hook con IA según lo que pasa en este video">✨</button>` : ''}
         <button data-keep="${c.id}" class="keepb ${c.keep ? 'on' : ''}" title="Guardar (no se borra en la limpieza)">${c.keep ? '⭐' : '☆'}</button>
         <button data-views="${c.id}" title="Anotar vistas reales">📈</button>
         <button data-del="${c.id}" title="Borrar">🗑</button></div>`}
@@ -1756,6 +1786,11 @@ document.body.addEventListener('click', async e => {
   if (sh) shareClip(state.clips.find(c => c.id === sh), e.target);
   const ap = e.target.dataset.approve, kp = e.target.dataset.keep, vw = e.target.dataset.views;
   if (vw) askViews(state.clips.find(c => c.id === vw));
+  const rh = e.target.dataset.rehook;
+  if (rh) {
+    try { await api('/api/rehook', {clip_id: rh, use_font: $('#aiFont').checked}); toast('✨ La IA está mirando el clip y hará una versión con hook nuevo…'); refresh(); }
+    catch (err) {}
+  }
   if (ap) { await api('/api/approve/' + ap, {}); toast('✅ Haciendo la versión final…'); refresh(); }
   if (kp) { await api('/api/keep/' + kp, {}); lastSig = ''; refresh(); }
   const vb = e.target.closest && e.target.closest('[data-viral]');
@@ -1799,9 +1834,10 @@ async function refresh() {
   $('#clipsBadge').textContent = newClips; $('#clipsBadge').style.display = newClips ? 'block' : 'none';
   renderAccounts(); renderMoments(false); pilotFromState(); pushStatus();
   $('#subsNote').textContent = state.subs_available ? '' : '(no instalado en este equipo: ver README)';
-  $('#aiHookBtn').disabled = !(state.ai && state.smart);
-  $('#aiHookNote').textContent = state.ai && state.smart ? 'Escucha el tramo marcado y escribe 3 hooks de ese momento.'
-    : !state.ai ? 'Necesita la clave de Anthropic en Railway (README).' : 'Necesita el reconocimiento de voz (subtítulos instalados).';
+  $('#aiHookBtn').disabled = !state.ai;
+  if (!$('#aiHookNote').textContent.startsWith('👀'))
+    $('#aiHookNote').textContent = state.ai ? (state.smart ? 'Mira y escucha el tramo marcado y escribe 3 hooks de ese momento.'
+      : 'Mira el tramo marcado (cuadros del video) y escribe 3 hooks de ese momento.') : 'Necesita la clave de Anthropic en Railway (README).';
   $('#subs').disabled = !state.subs_available;
 
   $('#jobs').innerHTML = state.jobs.length ? state.jobs.map(j => `

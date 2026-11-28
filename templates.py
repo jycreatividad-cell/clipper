@@ -158,8 +158,10 @@ def _vgrad(w, h, stops):
 # ---------------------------------------------------------------- render
 
 def render_template(text, cat_id, width=1080, height=1920, accent=None, badge=None, icon=None,
-                    panel=False, scale=1.0):
+                    panel=False, scale=1.0, font=None):
+    """font: (archivo, peso) para cambiar la letra; None = Anton."""
     c = CATS.get(cat_id, CATS["viral"])
+    ffile, fweight = font or (FONT, None)
     text = (text or "").strip() or c["sample"]
     accent = accent or c["accent"]
     badge = c["name"].upper() if badge is None else badge.strip().upper()
@@ -174,7 +176,9 @@ def render_template(text, cat_id, width=1080, height=1920, accent=None, badge=No
     inner = pw * 0.80
 
     # ---- líneas (máx. 4: se achica la letra si hace falta)
-    raw = _tokens(text, True)
+    from hooks import SCRIPT_FILES, soft_case
+    script = ffile in SCRIPT_FILES
+    raw = _tokens(soft_case(text) if script else text, not script)
     banner_words = 0
     if "banner" in deco and raw and any(w.endswith(":") for w, _ in raw[0]):
         for i, (w, _) in enumerate(raw[0]):
@@ -184,7 +188,7 @@ def render_template(text, cat_id, width=1080, height=1920, accent=None, badge=No
         raw = [raw[0][:banner_words]] + [raw[0][banner_words:]] + raw[1:]
         raw = [r for r in raw if r]
     while True:
-        font = _font(FONT, fs)
+        font = _font(ffile, fs, fweight)
         space = font.getlength(" ")
         lines = []
         for li, words in enumerate(raw):

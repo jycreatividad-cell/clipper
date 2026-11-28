@@ -49,13 +49,84 @@ STYLES = {
                   shadow=True, rotate=-4),
     "limpio": dict(name="Limpio", font="Montserrat.ttf", weight=800, upper=False, size=0.07,
                    fill="#FFFFFF", accent="#FFD400", shadow=True, soft=True),
+    # ---- elegantes: letras finas, con serifa o manuscritas
+    "elegante": dict(name="Elegante", group="elegante", font="PlayfairDisplay-Italic.ttf", weight=800, upper=False,
+                     size=0.082, fill="#FFFFFF", accent="#F5C66B", shadow=True, soft=True),
+    "lujo": dict(name="Lujo dorado", group="elegante", font="Cinzel.ttf", weight=800, upper=True, size=0.07,
+                 gradient=("#FFF1B8", "#C8932E"), accent="#FFFFFF", shadow=True, soft=True, lines=True),
+    "firma": dict(name="Firma", group="elegante", font="Montserrat.ttf", weight=900, upper=True, size=0.066,
+                  fill="#FFFFFF", accent="#FFD9E6", accent_font=("GreatVibes-Regular.ttf", None, 1.75, False),
+                  shadow=True, soft=True),
+    "revista": dict(name="Revista", group="elegante", font="BodoniModa.ttf", weight=(900, 96), upper=True,
+                    size=0.082, fill="#FFFFFF", accent="#FFFFFF",
+                    accent_font=("PlayfairDisplay-Italic.ttf", 500, 1.0, False), shadow=True, soft=True),
+    "clasico": dict(name="Clásico", group="elegante", font="CormorantGaramond.ttf", weight=700, upper=True,
+                    size=0.085, fill="#FFFFFF", accent="#E9C46A", band="#00000099", lines=True),
+    "titular": dict(name="Titular fino", group="elegante", font="AbrilFatface-Regular.ttf", upper=False, size=0.09,
+                    fill="#FFFFFF", accent="#FF4D6D", stroke=(0.05, "#000000"), shadow=True),
+    "retro": dict(name="Retro", group="elegante", font="Lobster-Regular.ttf", upper=False, size=0.095,
+                  fill="#FFE8C2", accent="#FF5A36", stroke=(0.09, "#3B1200"), shadow=True, rotate=-3),
+    "dulce": dict(name="Dulce", group="elegante", font="Pacifico-Regular.ttf", upper=False, size=0.08,
+                  fill="#FFFFFF", accent="#FF8FC7", glow="#FF4FA3"),
+    "baile": dict(name="Manuscrita", group="elegante", font="DancingScript.ttf", weight=700, upper=False, size=0.1,
+                  fill="#FFFFFF", accent="#FFE066", stroke=(0.05, "#000000"), shadow=True),
+    "futuro": dict(name="Futurista", group="elegante", font="Righteous-Regular.ttf", upper=True, size=0.08,
+                   fill="#FFFFFF", accent="#7CF7FF", glow="#2E6BFF"),
 }
 
 DEFAULT_STYLE = "viral"
 
+# ---- letra a elegir (cambia la fuente de los estilos simples y de las plantillas PRO)
+#   id: (archivo, peso o (peso, tamaño óptico), nombre, grupo)
+FONT_CHOICES = {
+    "anton": ("Anton-Regular.ttf", None, "Anton (gruesa)", "impacto"),
+    "bebas": ("BebasNeue-Regular.ttf", None, "Bebas", "impacto"),
+    "poppins": ("Poppins-Black.ttf", None, "Poppins", "impacto"),
+    "montserrat": ("Montserrat.ttf", 900, "Montserrat", "impacto"),
+    "bangers": ("Bangers-Regular.ttf", None, "Cómic", "divertida"),
+    "playfair": ("PlayfairDisplay.ttf", 900, "Playfair", "elegante"),
+    "playfair_i": ("PlayfairDisplay-Italic.ttf", 800, "Playfair cursiva", "elegante"),
+    "bodoni": ("BodoniModa.ttf", (900, 96), "Bodoni (revista)", "elegante"),
+    "cinzel": ("Cinzel.ttf", 800, "Cinzel (lujo)", "elegante"),
+    "cormorant": ("CormorantGaramond.ttf", 700, "Cormorant", "elegante"),
+    "abril": ("AbrilFatface-Regular.ttf", None, "Abril (titular)", "elegante"),
+    "greatvibes": ("GreatVibes-Regular.ttf", None, "Great Vibes (firma)", "manuscrita"),
+    "dancing": ("DancingScript.ttf", 700, "Dancing (a mano)", "manuscrita"),
+    "pacifico": ("Pacifico-Regular.ttf", None, "Pacifico", "manuscrita"),
+    "lobster": ("Lobster-Regular.ttf", None, "Lobster (retro)", "manuscrita"),
+    "righteous": ("Righteous-Regular.ttf", None, "Righteous (futuro)", "divertida"),
+}
+SCRIPT_FONTS = {"greatvibes", "dancing", "pacifico", "lobster"}  # se ven mejor sin mayúsculas
+SCRIPT_FILES = {FONT_CHOICES[k][0] for k in SCRIPT_FONTS}
+
+
+def soft_case(text):
+    """Las letras manuscritas se ven mal en MAYÚSCULAS: 'SE ARMÓ EL LÍO' -> 'Se armó el lío'."""
+    letters = [c for c in text if c.isalpha()]
+    if not letters or sum(c.isupper() for c in letters) < len(letters) * 0.7:
+        return text
+    out, cap = [], True
+    for c in text.lower():
+        if cap and c.isalpha():
+            c, cap = c.upper(), False
+        elif c in ".!?¡¿\n|":
+            cap = True
+        out.append(c)
+    return "".join(out)
+
+
+def font_list():
+    return [{"id": k, "name": v[2], "group": v[3]} for k, v in FONT_CHOICES.items()]
+
+
+def font_choice(fid):
+    """-> (archivo, peso) de una letra elegida, o None."""
+    v = FONT_CHOICES.get(fid or "")
+    return (v[0], v[1]) if v else None
+
 
 def style_list():
-    return [{"id": k, "name": v["name"]} for k, v in STYLES.items()]
+    return [{"id": k, "name": v["name"], "group": v.get("group", "simple")} for k, v in STYLES.items()]
 
 
 @lru_cache(maxsize=64)
@@ -63,7 +134,7 @@ def _font(file, size, weight=None):
     f = ImageFont.truetype(str(FONTS / file), size)
     if weight:
         try:
-            f.set_variation_by_axes([weight])
+            f.set_variation_by_axes(list(weight) if isinstance(weight, tuple) else [weight])
         except Exception:  # noqa: BLE001
             pass
     return f
@@ -131,13 +202,13 @@ def _word_w(word, font, size):
     return w
 
 
-def _wrap(lines, font, size, max_w):
+def _wrap(lines, font, size, max_w, acc_font=None):
     space = font.getlength(" ")
     wrapped = []
     for words in lines:
         cur, cur_w = [], 0
         for word, acc in words:
-            ww = _word_w(word, font, size)
+            ww = _word_w(word, acc_font if (acc and acc_font) else font, size)
             only_emoji = not EMOJI_RE.sub("", word).strip()
             if cur and cur_w + space + ww > max_w and not only_emoji:
                 wrapped.append(cur)
@@ -149,19 +220,34 @@ def _wrap(lines, font, size, max_w):
     return wrapped[:5]
 
 
-def render_hook(text, style_id=DEFAULT_STYLE, width=1080, scale=1.0, height=None, **tpl):
+def render_hook(text, style_id=DEFAULT_STYLE, width=1080, scale=1.0, height=None, font=None, **tpl):
     """Devuelve una imagen RGBA de `width` px de ancho con el hook dibujado.
-    Los ids "t:<categoría>" usan las plantillas PRO de templates.py (acepta accent, badge, icon, panel)."""
+    Los ids "t:<categoría>" usan las plantillas PRO de templates.py (acepta accent, badge, icon, panel).
+    `font`: id de FONT_CHOICES para cambiar la letra (estilos simples y plantillas PRO)."""
     if style_id and style_id.startswith("t:"):
         import templates
-        return templates.render_template(text, style_id[2:], width, height or 1920, scale=scale, **tpl)
+        return templates.render_template(text, style_id[2:], width, height or 1920, scale=scale,
+                                         font=font_choice(font), **tpl)
     if style_id and style_id.startswith("x:"):
         import textstyles
         return textstyles.render_form(text, style_id[2:], width, height or 1920, scale=scale, **tpl)
     st = STYLES.get(style_id, STYLES[DEFAULT_STYLE])
+    upper = st["upper"]
+    if font_choice(font):  # letra elegida por el usuario en lugar de la del estilo
+        st = dict(st, font=font_choice(font)[0], weight=font_choice(font)[1])
+        if font in SCRIPT_FONTS:
+            upper, text = False, soft_case(text)
     size = max(18, int(width * st["size"] * scale))
     font = _font(st["font"], size, st.get("weight"))
-    lines = _wrap(_tokens(text, st["upper"]), font, size, width * 0.84)
+    acc_font, acc_upper = None, upper
+    if st.get("accent_font"):  # palabra resaltada con otra letra (p. ej. firma manuscrita)
+        af, aw, ascale, acc_upper = st["accent_font"]
+        acc_font = _font(af, int(size * ascale), aw)
+    toks = _tokens(text, upper)
+    if acc_font is not None and not acc_upper:  # la palabra resaltada se queda como se escribió
+        raw = _tokens(soft_case(text) if st["accent_font"][0] in SCRIPT_FILES else text, False)
+        toks = [[(rw if acc else w, acc) for (w, acc), (rw, _) in zip(ln, rl)] for ln, rl in zip(toks, raw)]
+    lines = _wrap(toks, font, size, width * 0.84, acc_font)
     if not lines:
         return None
 
@@ -231,12 +317,30 @@ def render_hook(text, style_id=DEFAULT_STYLE, width=1080, scale=1.0, height=None
                         cx += em.width
                 else:
                     fill = color if not (st.get("gradient") and not acc) else "#FFFFFF"
-                    td.text((cx, y), s, font=font, fill=fill,
+                    f = acc_font if (acc and acc_font is not None) else font
+                    dy = 0
+                    if f is not font:  # alinear la base de la otra letra con la principal
+                        dy = asc - f.getmetrics()[0]
+                    td.text((cx, y + dy), s, font=f, fill=fill,
                             stroke_width=sw, stroke_fill=st["stroke"][1] if sw else None)
                     if st.get("gradient") and not acc:
                         _gradient_word(txt, font, s, cx, y, st["gradient"])
-                    cx += font.getlength(s)
+                    cx += f.getlength(s)
             x += ww + space
+
+    # filetes finos arriba y abajo (estilos de lujo)
+    if st.get("lines"):
+        col = st.get("accent", "#FFFFFF")
+        lw_max = max(lw for _, _, _, lw in layout)
+        x0, x1 = (width - lw_max) / 2, (width + lw_max) / 2
+        th = max(2, int(size * 0.035))
+        top = layout[0][2] - int(size * 0.28)
+        bot = layout[-1][2] + line_h + int(size * 0.12)
+        for yy in (top, bot):
+            td.rectangle((x0, yy, x1, yy + th), fill=col)
+            dm = int(size * 0.12)
+            cxm = width / 2
+            td.polygon([(cxm, yy - dm + th / 2), (cxm + dm, yy + th / 2), (cxm, yy + dm + th / 2), (cxm - dm, yy + th / 2)], fill=col)
 
     # sombra y brillo
     if st.get("shadow"):

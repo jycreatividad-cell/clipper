@@ -13,6 +13,7 @@ Requisitos: Python 3.10+, ffmpeg en el PATH, `pip install -r requirements.txt`.
 Subtítulos (opcional): `pip install -r requirements-subtitulos.txt`.
 """
 
+import base64
 import json
 import os
 import platform
@@ -1175,14 +1176,14 @@ def job_batch_item(jid, item, settings):
     if opts.get("ai_hook") and item.get("hook") != "" and ai_available():  # hook escrito por la IA para este clip
         try:
             update_job(jid, label=f"{label}: ✨ hook con IA…")
-            text = item.get("text") or transcript_for(CLIPS / json.loads(meta_path(opts["clip_id"]).read_text(encoding="utf-8"))["file"],
-                                                      opts.get("in"), opts.get("out"))
-            if len(text.split()) >= 3:
-                r = ai_hooks(text)
-                opts["hook"], opts["hook_cat"] = r["hooks"][0], r["categoria"]
-                opts["_transcript_hint"] = opts.get("_transcript_hint") or text
-                if str(opts.get("hook_style", "")).startswith("t:") and opts.get("ai_template", True):
-                    opts["hook_style"] = r["plantilla"]
+            src_file = CLIPS / json.loads(meta_path(opts["clip_id"]).read_text(encoding="utf-8"))["file"]
+            r = hooks_for_cut(src_file, opts.get("in"), opts.get("out"), transcript=item.get("text"))
+            opts["hook"], opts["hook_cat"] = r["hooks"][0], r["categoria"]
+            opts["_transcript_hint"] = opts.get("_transcript_hint") or r.get("transcript")
+            if str(opts.get("hook_style", "")).startswith("t:") and opts.get("ai_template", True):
+                opts["hook_style"] = r["plantilla"]
+            if opts.get("ai_font") and r.get("letra") and not str(opts.get("hook_style", "")).startswith("x:"):
+                opts["hook_font"] = r["letra"]
         except Exception:  # noqa: BLE001
             pass  # si la IA falla, se queda el hook de la lista
     update_job(jid, label=f"{label}: renderizando…")
@@ -1679,7 +1680,7 @@ def job_render(jid, opts):
     keep_opts = {k: v for k, v in opts.items() if not k.startswith("_") or k in ("_part", "_moment_score", "_label")}
     keep_opts.pop("draft", None)
     save_meta(rid, {"id": rid, "type": "borrador" if draft else "final", "file": out.name, "created": time.time(),
-                    "viral": viral, "opts": keep_opts if draft else None, "auto": bool(opts.get("_auto")),
+                    "viral": viral, "opts": keep_opts, "auto": bool(opts.get("_auto")),
                     "duration": dur, "format": fmt, "hook": hook, "from": opts["clip_id"],
                     "cover": cover_file.name if cover_file else None, "cat": opts.get("hook_cat"),
                     "transcript": opts.get("_transcript"),
@@ -1863,6 +1864,9 @@ def hook_kwargs(o, style, W, H, prefix="hook_"):
             kw["accent"] = o["tpl_accent"]
         wm = (o.get("watermark") or "").strip()
         kw["handle"] = wm if wm.startswith("@") else None
+    fid = o.get(prefix + "font") or (o.get("hook_font") if prefix == "cover_" else None)
+    if fid and not style.startswith("x:") and hooks.font_choice(fid):
+        kw["font"] = fid
     if style.startswith("t:"):
         for k in ("accent", "badge", "icon"):
             v = o.get("tpl_" + k)
@@ -2026,7 +2030,8 @@ def api_endcard():
 def api_hook_styles():
     import templates
     import textstyles
-    return jsonify(simple=hooks.style_list(), templates=templates.template_list(), forms=textstyles.form_list())
+    return jsonify(simple=hooks.style_list(), templates=templates.template_list(), forms=textstyles.form_list(),
+                   fonts=hooks.font_list())
 
 
 # --------------------------------------------------------------------------- API
@@ -2854,8 +2859,9 @@ COPY_SCHEMA = {
 }
 
 
-def claude_json(system, prompt, schema, max_tokens=2000):
-    """Pide a Claude una respuesta JSON con el esquema dado. Errores explicados en español."""
+def claude_json(system, prompt, schema, max_tokens=2000, images=None):
+    """Pide a Claude una respuesta JSON con el esquema dado. Errores explicados en español.
+    images: lista de JPEG (bytes) que la IA mira junto con el texto."""
     import anthropic
     client = anthropic.Anthropic()
     try:
@@ -2866,7 +2872,10 @@ def claude_json(system, prompt, schema, max_tokens=2000):
             fallbacks="default",                      # si el modelo rechaza, la API reintenta con otro
             output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
             system=system,
-            messages=[{"role": "user", "content": prompt}],
+            messages=[{"role": "user", "content": [
+                *({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                               "data": base64.b64encode(im).decode()}} for im in (images or [])),
+                {"type": "text", "text": prompt}]}],
         )
     except anthropic.AuthenticationError as e:
         raise RuntimeError("La clave de Anthropic (ANTHROPIC_API_KEY) no es válida. Revísala en Railway.") from e
@@ -2889,21 +2898,28 @@ CAT_TPL = {"pelea": "t:polemica", "romance": "t:revelacion", "nominacion": "t:al
            "risa": "t:humor", "alofoke": "t:noticias", "estrategia": "t:impacto", "fiesta": "t:viral",
            "emotivo": "t:reflexion", "gancho": "t:curiosidad"}
 HOOK_SYSTEM = """Escribes los hooks (texto grande al inicio del video) de clips virales de "La Casa de Alofoke 3",
-un reality dominicano en vivo. Te paso lo que se dice en el clip (transcripción automática, puede tener errores).
+un reality dominicano en vivo. Te paso cuadros del corte (en orden, de principio a fin) y, si hay, lo que se dice
+(transcripción automática, puede tener errores). Mira lo que pasa en las imágenes: gestos, caras, si discuten,
+se ríen, lloran, bailan, se abrazan, cuántas personas hay, el ambiente.
 
 Reglas para cada hook:
 - MAYÚSCULAS, máximo 7 palabras y 45 caracteres. Español dominicano natural.
 - Marca UNA palabra clave entre asteriscos para resaltarla, así: SE ARMÓ EL *LÍO*.
 - Puede llevar un emoji al final (😱 👀 🔥 😂 💘 🐍 😳), no más de uno.
-- Basado en lo que pasa en el clip. No inventes nombres, hechos ni frases que no estén en la transcripción.
+- Basado en lo que se ve y se oye en ESTE corte. No inventes nombres, hechos ni frases que no estén en la
+  transcripción ni se vean claramente. No identifiques a nadie por su cara; usa nombres solo si se dicen.
 - Nada de insultos, burlas a personas reales, contenido sexual ni acusaciones presentadas como hechos.
 - Los 3 hooks distintos entre sí: uno de curiosidad, uno de impacto y uno de pregunta.
-Elige también el tipo de momento que mejor describe el clip."""
+Elige también el tipo de momento que mejor describe el clip, la letra que mejor va con el tono
+(elegante/romántico/emotivo → playfair_i, bodoni, cinzel, greatvibes o dancing; pelea/alerta/chisme → anton, bebas o
+poppins; risa/fiesta → bangers, lobster, pacifico o righteous) y una frase corta de lo que se ve."""
 HOOK_SCHEMA = {
     "type": "object",
     "properties": {"hooks": {"type": "array", "items": {"type": "string"}},
-                   "categoria": {"type": "string", "enum": list(CAT_TPL)}},
-    "required": ["hooks", "categoria"],
+                   "categoria": {"type": "string", "enum": list(CAT_TPL)},
+                   "letra": {"type": "string", "enum": list(hooks.FONT_CHOICES)},
+                   "escena": {"type": "string"}},
+    "required": ["hooks", "categoria", "letra", "escena"],
     "additionalProperties": False,
 }
 
@@ -2923,25 +2939,85 @@ def transcript_for(path, t_in=0.0, t_out=None):
         wav.unlink(missing_ok=True)
 
 
-def ai_hooks(transcript, duration=None):
+def clip_frames(path, t_in=0.0, t_out=None, n=5, width=512):
+    """-> n cuadros JPEG repartidos por el tramo (para que la IA vea el corte)."""
+    t_in = float(t_in or 0)
+    total = ffprobe_duration(path) or 0
+    t_out = float(t_out) if t_out else total
+    span = max(0.5, t_out - t_in)
+    out = []
+    for k in range(n):
+        t = t_in + span * (k + 0.5) / n
+        r = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(path), "-frames:v", "1",
+                            "-vf", f"scale={width}:-2", "-q:v", "5", "-f", "image2", "-c:v", "mjpeg", "-"],
+                           capture_output=True, timeout=60)
+        if r.returncode == 0 and r.stdout:
+            out.append(r.stdout)
+    return out
+
+
+def ai_hooks(transcript, duration=None, frames=None):
     prompt = (f"Duración del clip: {int(duration or 0)} segundos\n"
-              f"Lo que se dice en el clip:\n{transcript[:4000]}\n\nEscribe 3 hooks y el tipo de momento.")
-    r = claude_json(HOOK_SYSTEM, prompt, HOOK_SCHEMA, 1500)
+              f"Cuadros del corte: {len(frames or [])} (arriba)\n"
+              f"Lo que se dice en el clip:\n{(transcript or '').strip()[:4000] or '(no hay transcripción: guíate por las imágenes)'}"
+              "\n\nEscribe 3 hooks, el tipo de momento, la letra y la escena.")
+    r = claude_json(HOOK_SYSTEM, prompt, HOOK_SCHEMA, 1500, images=frames)
     hooks_out = [h.strip() for h in r.get("hooks", []) if h.strip()][:3]
     if not hooks_out:
         raise RuntimeError("La IA no devolvió hooks. Intenta otra vez.")
     cat = r.get("categoria") if r.get("categoria") in CAT_TPL else "gancho"
-    return {"hooks": hooks_out, "categoria": cat, "plantilla": CAT_TPL[cat]}
+    letra = r.get("letra") if r.get("letra") in hooks.FONT_CHOICES else None
+    return {"hooks": hooks_out, "categoria": cat, "plantilla": CAT_TPL[cat], "letra": letra,
+            "escena": (r.get("escena") or "")[:200]}
+
+
+def hooks_for_cut(path, t_in=0.0, t_out=None, duration=None, transcript=None, on_step=None):
+    """Hooks según lo que se VE (cuadros) y se OYE (si hay voz) en el tramo del video."""
+    if on_step:
+        on_step("👀 Mirando el corte…", 15)
+    frames = clip_frames(path, t_in, t_out)
+    text = transcript if transcript is not None else ""
+    if transcript is None and _has_whisper():
+        if on_step:
+            on_step("👂 Escuchando lo que se dice…", 35)
+        try:
+            text = transcript_for(path, t_in, t_out)
+        except Exception:  # noqa: BLE001
+            text = ""
+    if not frames and len(text.split()) < 3:
+        raise RuntimeError("No se pudo ver ni oír ese tramo del video.")
+    if on_step:
+        on_step("✨ La IA está escribiendo hooks…", 60)
+    return dict(ai_hooks(text, duration, frames), transcript=text[:500])
 
 
 def job_hook_ai(jid, d):
     meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
-    update_job(jid, label="👂 Escuchando lo que se dice…", progress=15)
-    text = transcript_for(CLIPS / meta["file"], d.get("in"), d.get("out"))
-    if len(text.split()) < 3:
-        raise RuntimeError("No se entiende lo que se dice en ese tramo (o no hay reconocimiento de voz instalado).")
-    update_job(jid, label="✨ La IA está escribiendo hooks…", progress=60)
-    update_job(jid, result=dict(ai_hooks(text, meta.get("duration")), transcript=text[:500]))
+    dur = (float(d["out"]) - float(d.get("in") or 0)) if d.get("out") else meta.get("duration")
+    r = hooks_for_cut(CLIPS / meta["file"], d.get("in"), d.get("out"), dur,
+                      on_step=lambda lb, pr: update_job(jid, label=lb, progress=pr))
+    update_job(jid, result=r)
+
+
+def job_rehook(jid, d):
+    """Clip ya renderizado: la IA mira el video final y se vuelve a renderizar con el hook nuevo."""
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    opts = dict(meta.get("opts") or {})
+    if not opts.get("clip_id") or not meta_path(opts["clip_id"]).exists():
+        raise RuntimeError("La captura original de este clip ya no está (se borró). No se puede volver a renderizar.")
+    r = hooks_for_cut(CLIPS / meta["file"], 0, None, meta.get("duration"), transcript=meta.get("transcript"),
+                      on_step=lambda lb, pr: update_job(jid, label=lb, progress=pr))
+    pick = int(d.get("pick") or 0) % len(r["hooks"])
+    opts["hook"], opts["hook_cat"] = r["hooks"][pick], r["categoria"]
+    if str(opts.get("hook_style", "")).startswith("t:"):
+        opts["hook_style"] = r["plantilla"]
+    if d.get("use_font", True) and r.get("letra") and not str(opts.get("hook_style", "")).startswith("x:"):
+        opts["hook_font"] = r["letra"]
+    opts["draft"] = meta.get("type") == "borrador"
+    opts["_label"] = "✨ Nuevo hook: " + r["hooks"][pick].replace("*", "")[:40]
+    update_job(jid, label="🎬 Renderizando con el hook nuevo…", progress=70)
+    rid = job_render(jid, opts)
+    update_job(jid, result={"clip": rid, **r})
 
 
 @app.post("/api/hook-ai")
@@ -2949,12 +3025,25 @@ def api_hook_ai():
     d = request.json or {}
     if not ai_available():
         return jsonify(error="La IA no está configurada: agrega ANTHROPIC_API_KEY en Railway."), 400
-    if not _has_whisper():
-        return jsonify(error="Para el hook con IA hace falta el reconocimiento de voz (subtítulos instalados)."), 400
     if not re.fullmatch(r"[A-Za-z0-9_]+", d.get("clip_id", "")) or not meta_path(d["clip_id"]).exists():
         return jsonify(error="Captura no encontrada"), 404
     jid = new_job("hook", "✨ Hook con IA…")
     run_job(jid, job_hook_ai, d)
+    return jsonify(job=jid)
+
+
+@app.post("/api/rehook")
+def api_rehook():
+    d = request.json or {}
+    if not ai_available():
+        return jsonify(error="La IA no está configurada: agrega ANTHROPIC_API_KEY en Railway."), 400
+    if not re.fullmatch(r"[A-Za-z0-9_]+", d.get("clip_id", "")) or not meta_path(d["clip_id"]).exists():
+        return jsonify(error="Clip no encontrado"), 404
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    if meta.get("type") not in ("final", "borrador") or not meta.get("opts"):
+        return jsonify(error="Este clip se hizo con una versión anterior: vuelve a renderizarlo desde el editor."), 400
+    jid = new_job("render", "✨ Nuevo hook con IA…")
+    run_job(jid, job_rehook, d)
     return jsonify(job=jid)
 
 
