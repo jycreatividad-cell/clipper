@@ -225,6 +225,13 @@
   .vdetail .vbar span i{display:block;height:100%;background:var(--acc)}
   .vbig{font-family:Anton,Impact,sans-serif;font-size:54px;line-height:1}
   .pilot{border-color:#3b2a5c;background:linear-gradient(160deg,#1c1528,var(--card) 60%)}
+  .pllook{margin:4px 0 8px;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+  .pllook summary{cursor:pointer;font-weight:700}
+  .pllookb{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;margin-top:8px;align-items:start}
+  .pllookb img{width:110px;border-radius:8px;background:#000;min-height:60px}
+  .pllookf{display:grid;gap:6px;min-width:0}
+  .pllookf label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+  .editpv{width:100%;max-width:min(170px,32vh);display:block;margin:0 auto 8px;border-radius:10px;background:#000}
   .pilot.on{border-color:#7c3aed;box-shadow:0 0 0 1px #7c3aed55,0 10px 30px -12px #7c3aed}
   .plgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}
   .plgrid label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mut)}
@@ -249,7 +256,7 @@
 </head>
 <body>
 <header>
-  <h1>✂️ Clipper en Vivo</h1><span class="tag">LA CASA DE ALOFOKE 3</span><span class="mut" id="appVer" style="font-size:11px;margin-left:6px">v29-nov 💎</span>
+  <h1>✂️ Clipper en Vivo</h1><span class="tag">LA CASA DE ALOFOKE 3</span><span class="mut" id="appVer" style="font-size:11px;margin-left:6px">v29-nov ✏️</span>
   <a href="/logout" class="mut" style="margin-left:auto;text-decoration:none" title="Cerrar sesión">⎋</a>
   <span class="mut keys">Atajos: <kbd>M</kbd> marcar · <kbd>1</kbd>-<kbd>4</kbd> capturar · <kbd>I</kbd>/<kbd>O</kbd> entrada/salida</span>
 </header>
@@ -318,6 +325,22 @@
       <label>Solo momentos<select id="plStars"><option value="1">🔥 y más</option><option value="2" selected>🔥🔥 y más</option><option value="3">🔥🔥🔥</option></select></label>
       <label>Hook<select id="plHook"><option value="1" selected>Con hook</option><option value="0">Sin hook</option></select></label>
     </div>
+    <details class="pllook" id="plLook">
+      <summary>🎨 Estilo de los clips del piloto <span class="mut" id="plLookSum"></span></summary>
+      <div class="pllookb">
+        <img id="plPv" alt="Vista del estilo del piloto">
+        <div class="pllookf">
+          <label>Estilo del hook<select id="plStyle"></select></label>
+          <label>Letra<select id="plFont"></select></label>
+          <label>Posición<select id="plPos"><option value="">Como Mi estilo</option><option value="arriba">Arriba</option><option value="centro">Centro</option><option value="abajo">Abajo</option></select></label>
+          <label>Tamaño<select id="plSize"><option value="">Como Mi estilo</option><option value="80">Pequeño</option><option value="100">Normal</option><option value="120">Grande</option><option value="140">Muy grande</option></select></label>
+        </div>
+      </div>
+      <label class="chk"><input type="checkbox" id="plAi"> ✨ Que la IA escriba el hook de cada clip mirando el corte</label>
+      <label class="chk"><input type="checkbox" id="plAiFont"> 🔤 Que la IA elija la letra según el tono de cada clip</label>
+      <div class="row" style="margin-top:6px"><button type="button" id="plFromEditor">📋 Copiar el estilo del editor</button></div>
+      <p class="mut" style="margin:6px 0 0">Lo que dejes en “Como Mi estilo” se toma de 💾 Mi estilo (marca de agua, cierre, subtítulos…). Después puedes cambiar el texto de cada clip con ✏️ en 🎬 Clips.</p>
+    </details>
     <label class="chk"><input type="checkbox" id="plDrafts" checked> Borradores rápidos primero (tú apruebas el final)</label>
     <label class="chk"><input type="checkbox" id="plNotify" checked> Avisarme en el teléfono cuando haya clips</label>
     <div class="row" style="margin-top:6px">
@@ -683,6 +706,30 @@
   📲 <b>Instálala en tu iPhone:</b> toca <b>Compartir</b> <span style="font-size:17px">⎙</span> abajo en Safari y luego
   <b>“Agregar a pantalla de inicio”</b>. Se abrirá como una app, a pantalla completa.</div>
 
+<div class="modal hidden" id="editModal"><div>
+  <h2 style="margin:0 0 8px;font-size:18px">✏️ Editar texto del clip</h2>
+  <img class="editpv" id="edPv" alt="Vista previa del texto">
+  <label class="f">Hook (pon *asteriscos* en la palabra a resaltar)</label>
+  <textarea id="edHook" rows="2"></textarea>
+  <div class="row" style="margin:6px 0"><button type="button" id="edAi" class="ai">✨ Ideas de la IA para este corte</button></div>
+  <div class="aiopts" id="edAiOpts"></div>
+  <div class="row" style="margin-top:6px">
+    <label style="flex:1;display:grid;gap:2px;font-size:13px" class="mut">Estilo<select id="edStyle"></select></label>
+    <label style="flex:1;display:grid;gap:2px;font-size:13px" class="mut">Letra<select id="edFont"></select></label>
+  </div>
+  <div class="row" style="margin-top:6px">
+    <label style="flex:1;display:grid;gap:2px;font-size:13px" class="mut">Posición<select id="edPos"><option value="arriba">Arriba</option><option value="centro">Centro</option><option value="abajo">Abajo</option></select></label>
+    <label style="flex:1;display:grid;gap:2px;font-size:13px" class="mut">Tamaño<input type="range" id="edSize" min="60" max="160" value="100"></label>
+  </div>
+  <label class="f" style="margin-top:6px">Texto de la portada (vacío = el mismo hook)</label>
+  <input type="text" id="edCover">
+  <label class="chk"><input type="checkbox" id="edReplace" checked> Reemplazar el clip viejo (si no, quedan los dos)</label>
+  <div class="row" style="margin-top:10px">
+    <button type="button" id="edCancel">Cancelar</button>
+    <button type="button" class="pri" id="edGo">🎬 Rehacer con este texto</button>
+  </div>
+</div></div>
+
 <div class="modal hidden" id="viralModal"><div class="vdetail">
   <div class="row" style="align-items:center"><div class="vbig" id="vScore">0%</div><div id="vLevel" style="font-weight:700"></div></div>
   <p class="mut" style="margin:6px 0 10px">Estimación con señales del clip: no es una garantía de vistas.</p>
@@ -830,6 +877,7 @@ fetch('/api/hook-styles').then(r => r.json()).then(d => {
     `<optgroup label="${n}">${(d.fonts || []).filter(f => f.group === g).map(f => `<option value="${f.id}">${f.name}</option>`).join('')}</optgroup>`).join('');
   $('#hookFont').value = keep || '';
   syncTplFields(); updPreview(true);
+  if (state && state.pilot) plLookUi((state.pilot.cfg || {}).look);
 });
 $('#hookFont').addEventListener('change', () => { try { localStorage.setItem('hookFont', $('#hookFont').value); } catch (e) {} updPreview(true); });
 try { $('#hookFont').dataset.want = localStorage.getItem('hookFont') || ''; } catch (e) {}
@@ -1324,7 +1372,9 @@ function pilotFromState() {
     $('#plStars').value = String(c.min_stars); $('#plHook').value = c.with_hook ? '1' : '0';
     $('#plDrafts').checked = !!c.drafts; $('#plNotify').checked = !!c.notify;
     $('#clOn').checked = c.clean !== false; $('#clCaps').value = String(c.caps_hours); $('#clClips').value = String(c.clips_days);
+    plLookFilled && plLookUi(c.look);
   }
+  if (!plLookFilled && styleData.simple.length) plLookUi(c.look);
   $('#pilotCard').classList.toggle('on', !!c.enabled);
   const rec = state.recorder || {};
   let msg;
@@ -1343,17 +1393,131 @@ async function savePilot(extra) {
   const body = {enabled: $('#plOn').checked, interval: +$('#plInterval').value, count: +$('#plCount').value,
     min_stars: +$('#plStars').value, with_hook: $('#plHook').value === '1', drafts: $('#plDrafts').checked,
     notify: $('#plNotify').checked, hooks: pool, clean: $('#clOn').checked, caps_hours: +$('#clCaps').value,
-    clips_days: +$('#clClips').value, ...(extra || {})};
+    clips_days: +$('#clClips').value, ...(plLookFilled ? {look: plLookGet()} : {}), ...(extra || {})};
   const r = await api('/api/pilot', body);
   plSig = JSON.stringify(r.cfg); refresh();
 }
 ['#plOn', '#plInterval', '#plCount', '#plStars', '#plHook', '#plDrafts', '#plNotify', '#clOn', '#clCaps', '#clClips']
   .forEach(id => $(id).addEventListener('change', () => {
     savePilot();
-    if (id === '#plOn') toast($('#plOn').checked ? '🤖 Piloto encendido: usa tu Mi estilo' : 'Piloto apagado');
+    if (id === '#plOn') toast($('#plOn').checked ? '🤖 Piloto encendido: usa el estilo de su tarjeta' : 'Piloto apagado');
   }));
 $('#plRun').onclick = async () => { await api('/api/pilot/run', {}); toast('🔎 Buscando momentos ahora…'); refresh(); };
 $('#clNow').onclick = async () => { const r = await api('/api/clean', {}); toast(`🧹 ${r.removed} archivo${r.removed === 1 ? '' : 's'} viejo${r.removed === 1 ? '' : 's'} borrado${r.removed === 1 ? '' : 's'}`); refresh(); };
+
+// ---- listas de estilos y letras (para el piloto y el editor de clips hechos)
+function styleOptions(first) {
+  const d = styleData || {}; const esc = t => String(t).replace(/[&<>"]/g, ch => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[ch]));
+  const grp = (label, list) => list.length ? `<optgroup label="${label}">${list.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</optgroup>` : '';
+  return (first ? `<option value="">${first}</option>` : '') + grp('⭐ PRO', d.templates || []) +
+    grp('💎 Elegantes', (d.simple || []).filter(x => x.group === 'elegante')) + grp('Simples', (d.simple || []).filter(x => x.group !== 'elegante')) +
+    grp('✍️ Formas', d.forms || []);
+}
+function fontOptions(first, styleOwn) {
+  const groups = {impacto: '💥 Impacto', elegante: '💎 Elegantes', manuscrita: '✍️ Manuscritas', divertida: '🎉 Divertidas'};
+  return (first ? `<option value="">${first}</option>` : '') + (styleOwn ? `<option value="${styleOwn}">La del estilo</option>` : '') +
+    Object.entries(groups).map(([g, n]) => `<optgroup label="${n}">${(styleData.fonts || []).filter(f => f.group === g).map(f => `<option value="${f.id}">${f.name}</option>`).join('')}</optgroup>`).join('');
+}
+const SAMPLE_HOOK = 'SE ARMÓ EL *LÍO* EN LA CASA 😱';
+
+// ---- estilo del piloto
+let plLookFilled = false;
+function plLookUi(look) {
+  if (!styleData.simple.length) return;
+  if (!plLookFilled) {
+    $('#plStyle').innerHTML = styleOptions('Como Mi estilo'); $('#plFont').innerHTML = fontOptions('Como Mi estilo', '-');
+    plLookFilled = true;
+  }
+  look = look || {};
+  $('#plStyle').value = look.hook_style || ''; $('#plFont').value = look.hook_font || '';
+  $('#plPos').value = look.hook_pos || ''; $('#plSize').value = look.hook_size ? String(look.hook_size) : '';
+  $('#plAi').checked = !!look.ai_hook; $('#plAiFont').checked = !!look.ai_font;
+  plLookPreview();
+}
+function plLookGet() {
+  const l = {};
+  if ($('#plStyle').value) l.hook_style = $('#plStyle').value;
+  if ($('#plFont').value) l.hook_font = $('#plFont').value;
+  if ($('#plPos').value) l.hook_pos = $('#plPos').value;
+  if ($('#plSize').value) l.hook_size = +$('#plSize').value;
+  l.ai_hook = $('#plAi').checked; l.ai_font = $('#plAiFont').checked;
+  return l;
+}
+function plLookPreview() {
+  const l = plLookGet(); const st = l.hook_style || (window.myStyleCache || {}).hook_style || 't:viral';
+  const f = l.hook_font === '-' ? '' : (l.hook_font || (window.myStyleCache || {}).hook_font || '');
+  $('#plPv').src = '/api/hook-preview?' + new URLSearchParams({style: st, font: f, w: 220, format: 'vertical', crop: 1, text: SAMPLE_HOOK});
+  const names = [...$('#plStyle').selectedOptions].map(o => o.textContent)[0];
+  $('#plLookSum').textContent = '· ' + (l.hook_style ? names : 'Mi estilo') + (l.ai_hook ? ' · ✨ IA' : '');
+}
+['#plStyle', '#plFont', '#plPos', '#plSize', '#plAi', '#plAiFont'].forEach(id => $(id).addEventListener('change', () => {
+  plLookPreview(); savePilot({look: plLookGet()}); }));
+$('#plFromEditor').onclick = () => {
+  $('#plStyle').value = hookStyle; $('#plFont').value = fontSel() || '-';
+  $('#plPos').value = hposSel(); $('#plSize').value = ['80', '100', '120', '140'].includes($('#hsize').value) ? $('#hsize').value : '';
+  plLookPreview(); savePilot({look: plLookGet()}); toast('📋 El piloto usará el estilo del editor');
+};
+fetch('/api/style').then(r => r.json()).then(st => { window.myStyleCache = st; }).catch(() => {});
+
+// ---- editar el texto de un clip ya hecho
+let editing = null, edTimer;
+function openEdit(c) {
+  if (!c || !c.opts) return;
+  editing = c; const o = c.opts;
+  $('#edStyle').innerHTML = styleOptions(); $('#edFont').innerHTML = fontOptions('La del estilo', '');
+  $('#edHook').value = o.hook || ''; $('#edStyle').value = o.hook_style || 't:viral'; $('#edFont').value = o.hook_font || '';
+  $('#edPos').value = o.hook_pos || 'arriba'; $('#edSize').value = o.hook_size || 100; $('#edCover').value = o.cover_text || '';
+  $('#edAiOpts').innerHTML = ''; $('#edAi').classList.toggle('hidden', !state.ai);
+  $('#editModal').classList.remove('hidden'); edPreview();
+}
+function edPreview() {
+  clearTimeout(edTimer);
+  edTimer = setTimeout(() => {
+    if (!editing) return; const o = editing.opts;
+    const st = $('#edStyle').value, fnt = $('#edFont').value;
+    const q = {text: $('#edHook').value, style: st, font: st.startsWith('x:') ? '' : fnt, w: 360, format: editing.format || o.format || 'vertical',
+      pos: $('#edPos').value, size: $('#edSize').value, mode: o.mode || 'blur', crop: 0, clip_id: o.clip_id || '',
+      t: ((+o.in || 0) + 1.5).toFixed(1)};
+    if (st === o.hook_style) for (const k of ['tpl_badge', 'tpl_icon', 'tpl_accent', 'tpl_panel']) if (o[k] !== undefined && o[k] !== null) q[k] = o[k];
+    $('#edPv').src = '/api/hook-preview?' + new URLSearchParams(q);
+  }, 350);
+}
+['#edHook', '#edStyle', '#edFont', '#edPos', '#edSize'].forEach(id => $(id).addEventListener('input', edPreview));
+$('#edCancel').onclick = () => { $('#editModal').classList.add('hidden'); editing = null; };
+$('#edGo').onclick = async () => {
+  if (!editing) return; const o = editing.opts, st = $('#edStyle').value;
+  const body = {clip_id: editing.id, hook: $('#edHook').value, hook_style: st, hook_font: st.startsWith('x:') ? null : ($('#edFont').value || null),
+    hook_pos: $('#edPos').value, hook_size: +$('#edSize').value, cover_text: $('#edCover').value, replace: $('#edReplace').checked};
+  if (st !== o.hook_style) Object.assign(body, {tpl_badge: null, tpl_icon: null, tpl_accent: null});
+  try {
+    await api('/api/reedit', body);
+    $('#editModal').classList.add('hidden'); editing = null;
+    toast('🎬 Rehaciendo el clip con el texto nuevo… sale arriba en 🎬 Clips', 4500); refresh();
+  } catch (e) {}
+};
+$('#edAi').onclick = async () => {
+  if (!editing) return; const o = editing.opts, b = $('#edAi');
+  b.disabled = true; b.textContent = '👀 Mirando el corte…';
+  try {
+    const {job} = await api('/api/hook-ai', {clip_id: o.clip_id, in: o.in || 0, out: o.out || null});
+    for (let i = 0; i < 240; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const j = await api('/api/job/' + job);
+      if (j.status === 'trabajando') continue;
+      if (j.status === 'error') { alert(j.error); break; }
+      const r = j.result || {};
+      $('#edAiOpts').innerHTML = (r.hooks || []).map((h, k) => `<button type="button" data-edh="${k}">${h.replace(/</g, '&lt;')}</button>`).join('');
+      $('#edAiOpts').onclick = e => {
+        const x = e.target.closest('[data-edh]'); if (!x) return;
+        $('#edHook').value = r.hooks[+x.dataset.edh];
+        if ($('#aiFont').checked && r.letra && !$('#edStyle').value.startsWith('x:')) $('#edFont').value = r.letra;
+        document.querySelectorAll('#edAiOpts button').forEach(y => y.classList.toggle('on', y === x)); edPreview();
+      };
+      break;
+    }
+  } catch (e) {}
+  b.disabled = false; b.textContent = '✨ Ideas de la IA para este corte';
+};
 
 // ---- avisos en el teléfono (Web Push)
 function b64ToBytes(b64) {
@@ -1786,10 +1950,11 @@ function renderLists() {
       <div class="mut" style="padding:4px 6px;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(c.label)}</div>
       ${(c.people || []).length ? `<div class="ppl">👥 ${esc(peopleNames(c.people).join(', '))}</div>` : ''}
       ${c.stats ? `<div class="views">👁 ${fmtViews(c.stats.views)} vistas</div>` : ''}
-      ${c.type === 'borrador' ? `<div class="a"><button class="pri" data-approve="${c.id}">✅ Aprobar final</button><button data-del="${c.id}" title="Descartar">🗑</button></div>` : `
+      ${c.type === 'borrador' ? `<div class="a"><button class="pri" data-approve="${c.id}">✅ Aprobar final</button>${c.opts ? `<button data-edit="${c.id}" title="Editar el texto antes de aprobar">✏️</button>` : ''}<button data-del="${c.id}" title="Descartar">🗑</button></div>` : `
       <div class="a"><a class="btn" href="/clips/${c.file}?dl=1" title="Descargar">⬇</a>
         <button data-share="${c.id}" title="Compartir o Guardar en Fotos (TikTok, Instagram, Facebook…)">📲</button>
         <button data-pub="${c.id}" title="Publicar en TikTok, Instagram, Facebook…">🚀</button>
+        ${c.opts ? `<button data-edit="${c.id}" title="Editar el texto, la letra o el estilo">✏️</button>` : ''}
         ${state.ai ? `<button data-rehook="${c.id}" title="Nuevo hook con IA según lo que pasa en este video">✨</button>` : ''}
         <button data-keep="${c.id}" class="keepb ${c.keep ? 'on' : ''}" title="Guardar (no se borra en la limpieza)">${c.keep ? '⭐' : '☆'}</button>
         <button data-views="${c.id}" title="Anotar vistas reales">📈</button>
@@ -1802,6 +1967,8 @@ document.body.addEventListener('click', async e => {
   if (sh) shareClip(state.clips.find(c => c.id === sh), e.target);
   const ap = e.target.dataset.approve, kp = e.target.dataset.keep, vw = e.target.dataset.views;
   if (vw) askViews(state.clips.find(c => c.id === vw));
+  const ed = e.target.dataset.edit;
+  if (ed) openEdit(state.clips.find(c => c.id === ed));
   const rh = e.target.dataset.rehook;
   if (rh) {
     try { await api('/api/rehook', {clip_id: rh, use_font: $('#aiFont').checked}); toast('✨ La IA está mirando el clip y hará una versión con hook nuevo…'); refresh(); }

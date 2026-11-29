@@ -2281,7 +2281,19 @@ def api_push_test():
 PILOT = DATA / "piloto.json"
 PILOT_DEFAULT = {"enabled": False, "interval": 10, "count": 3, "with_hook": True, "drafts": True,
                  "min_stars": 2, "before": 20, "after": 6, "hooks": [], "notify": True,
-                 "clean": True, "caps_hours": 24, "clips_days": 7}
+                 "clean": True, "caps_hours": 24, "clips_days": 7, "look": {}}
+# look del piloto: lo que se elige en su tarjeta; lo vacío se toma de Mi estilo
+LOOK_KEYS = ("hook_style", "hook_font", "hook_pos", "hook_size", "ai_hook", "ai_font", "subs")
+
+
+def apply_look(settings, look):
+    out = dict(settings)
+    for k in LOOK_KEYS:
+        v = (look or {}).get(k)
+        if v is None or v == "":
+            continue
+        out[k] = None if v == "-" else v   # "-" = la letra propia del estilo
+    return out
 pilot_state = {"last_run": None, "next_run": None, "made": 0, "msg": "", "busy": False}
 pilot_done = []  # posiciones aproximadas del directo ya convertidas en clip (para no repetir)
 
@@ -2332,7 +2344,7 @@ def pilot_cycle(cfg):
             pilot_state["msg"] = "Sin momentos nuevos fuertes en este ciclo."
             update_job(jid, status="listo", progress=100, label="🤖 Piloto: sin momentos nuevos fuertes")
             return
-        settings = my_style()
+        settings = apply_look(my_style(), cfg.get("look"))
         hooks_pool = [h for h in cfg.get("hooks") or [] if h.strip()]
         ids = []
         for i, m in enumerate(fresh):
@@ -2396,6 +2408,8 @@ def api_pilot_save():
     cfg["count"] = max(1, min(5, int(cfg["count"])))
     cfg["caps_hours"] = max(2, min(240, int(cfg["caps_hours"])))
     cfg["clips_days"] = max(1, min(60, int(cfg["clips_days"])))
+    look = cfg.get("look") if isinstance(cfg.get("look"), dict) else {}
+    cfg["look"] = {k: look[k] for k in LOOK_KEYS if k in look}
     PILOT.write_text(json.dumps(cfg, ensure_ascii=False, indent=1), encoding="utf-8")
     if "enabled" in d or "interval" in d:
         pilot_state["next_run"] = None
@@ -3125,13 +3139,62 @@ def public_file(tok, name):
     return send_file(path, conditional=True)
 
 
+def delete_clip(cid):
+    try:
+        cover = json.loads(meta_path(cid).read_text(encoding="utf-8")).get("cover")
+        if cover and re.fullmatch(r"[A-Za-z0-9_.-]+", cover):
+            (CLIPS / cover).unlink(missing_ok=True)
+    except Exception:  # noqa: BLE001
+        pass
+    for f in CLIPS.glob(f"{cid}.*"):
+        f.unlink(missing_ok=True)
+
+
 @app.delete("/api/clip/<cid>")
 def api_delete(cid):
     if not re.fullmatch(r"[A-Za-z0-9_]+", cid):
         return jsonify(error="id inválido"), 400
-    for f in CLIPS.glob(f"{cid}.*"):
-        f.unlink(missing_ok=True)
+    delete_clip(cid)
     return jsonify(ok=True)
+
+
+# ---- editar el texto de un clip ya hecho: se vuelve a renderizar con sus mismos ajustes
+EDIT_KEYS = ("hook", "hook_style", "hook_font", "hook_pos", "hook_size", "hook_cat", "cover_text",
+             "tpl_badge", "tpl_icon", "tpl_accent", "tpl_panel", "subs", "watermark", "ctx_text", "ctx_on")
+
+
+def job_reedit(jid, d):
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    opts = dict(meta["opts"])
+    for k in EDIT_KEYS:
+        if k in d:
+            opts[k] = d[k]
+    for k in ("tpl_badge", "tpl_icon", "tpl_accent", "tpl_panel"):
+        if k not in d and not str(opts.get("hook_style", "")).startswith(("t:", "x:")):
+            opts.pop(k, None)
+    opts["draft"] = meta.get("type") == "borrador"
+    opts["_label"] = "✏️ " + ((opts.get("hook") or "").replace("*", "").strip()[:40] or "Clip editado")
+    opts["_moment_score"] = opts.get("_moment_score")
+    rid = job_render(jid, opts)
+    if d.get("replace") and rid:
+        delete_clip(d["clip_id"])
+    update_job(jid, result=rid)
+
+
+@app.post("/api/reedit")
+def api_reedit():
+    d = request.json or {}
+    if not re.fullmatch(r"[A-Za-z0-9_]+", d.get("clip_id", "")) or not meta_path(d["clip_id"]).exists():
+        return jsonify(error="Clip no encontrado"), 404
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    opts = meta.get("opts") or {}
+    if meta.get("type") not in ("final", "borrador") or not opts:
+        return jsonify(error="Este clip se hizo con una versión anterior de la app: ábrelo desde la captura en el editor."), 400
+    if not opts.get("clip_id") or not meta_path(opts["clip_id"]).exists():
+        return jsonify(error="La captura original de este clip ya se borró (limpieza automática). No se puede rehacer."), 400
+    jid = new_job("render", "✏️ Rehaciendo con el texto nuevo…")
+    run_job(jid, job_reedit, d)
+    return jsonify(job=jid)
 
 
 @app.get("/api/status")
