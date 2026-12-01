@@ -32,6 +32,7 @@ from flask import Flask, jsonify, redirect, request, send_file, send_from_direct
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 import hooks
+import effects
 import moments
 import smartcrop
 from social import Social
@@ -1432,6 +1433,23 @@ def job_render(jid, opts):
     work = TMP / rid
     work.mkdir()
 
+    # ---- quitar silencios: se hace antes un corte sin pausas y todo lo demás trabaja sobre él
+    orig_src, orig_t_in, orig_t_out = src, t_in, t_out
+    ranges = None
+    if opts.get("silence") in effects.SILENCE_LEVELS:
+        update_job(jid, label=(opts.get("_label") or "Clip") + " · ✂️ quitando silencios…")
+        try:
+            cut = effects.cut_silences(src, t_in, dur, opts["silence"], work / "sinpausas.mp4", has_audio(src))
+        except Exception:  # noqa: BLE001
+            cut = None
+        if cut:
+            src, ranges, new_dur = cut
+            opts["_silence_saved"] = round(dur - new_dur, 1)
+            t_in, dur = 0.0, new_dur
+
+    def tmap(ts):  # segundo del video original -> segundo dentro del clip
+        return effects.map_time(ts - orig_t_in, ranges) if ranges else ts - orig_t_in
+
     font, family = find_font()
     fontfile = None
     if font:
@@ -1486,19 +1504,6 @@ def job_render(jid, opts):
         chain.append(f"{src_lbl}{filter_str}[v{n}]")
         last = f"v{n}"
 
-    # ---- subtítulos automáticos (van debajo del hook y de la marca)
-    if opts.get("subs") and not draft:
-        update_job(jid, label="Transcribiendo audio…", progress=3)
-        wav = work / "audio.wav"
-        run_ffmpeg(["-ss", f"{t_in:.3f}", "-t", f"{dur:.3f}", "-i", str(src),
-                    "-vn", "-ac", "1", "-ar", "16000", str(wav)])
-        words = transcribe_words(wav)
-        opts["_transcript"] = " ".join(w[2] for w in words)
-        if words:
-            build_ass(words, W, H, sub_family, work / "subs.ass",
-                      style=opts.get("subs_style", "amarillo"), pos=opts.get("subs_pos", "abajo"))
-            add("subtitles=subs.ass:fontsdir=.")
-
     # ---- efectos de sonido del clip (+ uno al empezar, útil en lotes)
     sfx_items = []
     for it in (opts.get("sfx") or []):
@@ -1507,15 +1512,76 @@ def job_render(jid, opts):
         except (TypeError, ValueError):
             continue
         p = sound_path(it.get("id"))
-        if p and t_in - 0.05 <= ts < t_out:
-            sfx_items.append((p, max(0.0, ts - t_in), float(it.get("vol", 100)) / 100, bool(it.get("zoom"))))
+        if p and orig_t_in - 0.05 <= ts < orig_t_out:
+            sfx_items.append((p, max(0.0, tmap(ts)), float(it.get("vol", 100)) / 100, bool(it.get("zoom"))))
     intro = sound_path(opts.get("sfx_intro"))
     if intro:
         sfx_items.append((intro, 0.0, float(opts.get("sfx_intro_vol", 100)) / 100, False))
-    zooms = [t for _, t, _, z in sfx_items if z]
-    if zooms:  # zoom de impacto: acerca la imagen 0.35 s al sonar el efecto
-        expr = "+".join(f"between(t,{z:.2f},{z + 0.35:.2f})" for z in zooms)
+    zooms = [(t, 0.35) for _, t, _, z in sfx_items if z]
+    # ---- momentos fuertes (el volumen sube de golpe): zoom automático y stickers
+    peaks = []
+    if opts.get("auto_zoom") or opts.get("auto_stickers"):
+        try:
+            args = ["-i", str(src)] if ranges else ["-ss", f"{t_in:.3f}", "-t", f"{dur:.3f}", "-i", str(src)]
+            peaks = effects.strong_peaks(moments.loudness_curve(args))
+        except Exception:  # noqa: BLE001
+            peaks = []
+        peaks = [p for p in peaks if p < dur - 0.6]
+    if opts.get("auto_zoom"):
+        zooms += [(p, 0.6) for p in peaks if all(abs(p - z) > 1 for z, _ in zooms)]
+    if zooms:  # zoom de impacto: acerca la imagen de golpe y vuelve
+        expr = "+".join(f"between(t,{z:.2f},{z + d:.2f})" for z, d in zooms)
         add(f"scale=w='{W}*(1+0.18*min(1,{expr}))':h=-2:eval=frame,crop={W}:{H},setsar=1")
+
+    # ---- subtítulos automáticos (van debajo del hook y de la marca)
+    if opts.get("subs") and not draft:
+        update_job(jid, label="Transcribiendo audio…", progress=3)
+        wav = work / "audio.wav"
+        run_ffmpeg(["-ss", f"{t_in:.3f}", "-t", f"{dur:.3f}", "-i", str(src),
+                    "-vn", "-ac", "1", "-ar", "16000", str(wav)])
+        words = transcribe_words(wav)
+        opts["_transcript"] = " ".join(w[2] for w in words)
+        opts["_words"] = words
+        sstyle = opts.get("subs_style", "amarillo")
+        if words and effects.is_pro(sstyle):  # subtítulos animados con palabras clave y emojis
+            ff = BASE / "fonts" / effects.PRO_SUBS[sstyle]["file"]
+            if ff.exists():
+                shutil.copy(ff, work / ff.name)
+            names = [n for p in people_list() for n in [p["name"], *p.get("alias", [])]]
+            ems, geo = effects.build_ass_pro(words, W, H, work / "subs.ass", sstyle, opts.get("subs_pos", "abajo"),
+                                             names=names, emoji=opts.get("subs_emoji", True))
+            add("subtitles=subs.ass:fontsdir=.")
+            esz = int(W * 0.11)
+            for i, (a, b, em) in enumerate(ems[:12]):
+                im = hooks._emoji(em, esz)
+                if im is None:
+                    continue
+                im.save(work / f"em{i}.png")
+                k = add_input(work / f"em{i}.png")
+                y = effects.emoji_y(geo, H, im.height)
+                add(f"overlay=(W-w)/2:{y}:enable='between(t,{a:.2f},{b:.2f})':eof_action=repeat", f"{k}:v")
+        elif words:
+            build_ass(words, W, H, sub_family, work / "subs.ass",
+                      style=sstyle, pos=opts.get("subs_pos", "abajo"))
+            add("subtitles=subs.ass:fontsdir=.")
+
+    # ---- stickers que aparecen en los momentos fuertes
+    if opts.get("auto_stickers") and peaks:
+        ssz = int(W * 0.2)
+        spots = [(0.68, 0.30), (0.08, 0.34), (0.70, 0.56), (0.10, 0.58)]
+        for i, p in enumerate(peaks[:4]):
+            near = [w[2] for w in (opts.get("_words") or []) if p - 2.5 <= w[0] <= p + 1.0]
+            em = next((e for e in map(effects.emoji_for, near) if e), effects.STICKER_CYCLE[i % len(effects.STICKER_CYCLE)])
+            im = hooks._emoji(em, ssz)
+            if im is None:
+                continue
+            im = im.rotate(10 if i % 2 == 0 else -10, expand=True, resample=3)
+            im.save(work / f"st{i}.png")
+            k = add_input(work / f"st{i}.png")
+            fx, fy = spots[i % len(spots)]
+            x0, y0 = int(W * fx), int(H * fy) if H > W else int(H * 0.2)
+            add(f"overlay={x0}:'{y0}-{int(H * 0.025)}*sin(PI*min(1,max(0,(t-{p:.2f})*5)))':"
+                f"enable='between(t,{p:.2f},{p + 1.1:.2f})':eof_action=repeat", f"{k}:v")
 
     # ---- hook (imagen PNG con el estilo elegido, ver hooks.py)
     hook = (opts.get("hook") or "").strip()
@@ -1620,8 +1686,8 @@ def job_render(jid, opts):
         return name
 
     if opts.get("cover_first") and not draft:
-        ct = float(opts.get("cover_t") if opts.get("cover_t") not in (None, "") else t_in + 0.5)
-        cover = make_cover(src, ct, opts, W, H)
+        ct = float(opts.get("cover_t") if opts.get("cover_t") not in (None, "") else orig_t_in + 0.5)
+        cover = make_cover(orig_src, ct, opts, W, H)
         cover.save(work / "cover.png")
         cover_file = CLIPS / f"{rid}_portada.jpg"
         cover.save(cover_file, quality=92)
@@ -1678,6 +1744,7 @@ def job_render(jid, opts):
     except Exception:  # noqa: BLE001
         viral = None
     keep_opts = {k: v for k, v in opts.items() if not k.startswith("_") or k in ("_part", "_moment_score", "_label")}
+    opts.pop("_words", None)
     keep_opts.pop("draft", None)
     save_meta(rid, {"id": rid, "type": "borrador" if draft else "final", "file": out.name, "created": time.time(),
                     "viral": viral, "opts": keep_opts, "auto": bool(opts.get("_auto")),
@@ -3146,7 +3213,7 @@ def delete_clip(cid):
             (CLIPS / cover).unlink(missing_ok=True)
     except Exception:  # noqa: BLE001
         pass
-    for f in CLIPS.glob(f"{cid}.*"):
+    for f in [*CLIPS.glob(f"{cid}.*"), *CLIPS.glob(f"{cid}_p[123].jpg")]:
         f.unlink(missing_ok=True)
 
 
@@ -3155,6 +3222,145 @@ def api_delete(cid):
     if not re.fullmatch(r"[A-Za-z0-9_]+", cid):
         return jsonify(error="id inválido"), 400
     delete_clip(cid)
+    return jsonify(ok=True)
+
+
+# ---- 3 portadas para escoger (y títulos para YouTube)
+COVER_SYSTEM = """Ayudas a una página de clips de "La Casa de Alofoke 3" (reality dominicano en vivo).
+Te paso cuadros del clip, lo que se dice (si hay) y el hook que ya tiene. Escribe:
+- "portadas": 2 textos cortos de portada distintos al hook (MAYÚSCULAS, máximo 5 palabras, una palabra entre *asteriscos*,
+  puede llevar un emoji al final). Uno de sorpresa y uno de pregunta.
+- "titulos": 3 títulos para YouTube Shorts de máximo 60 caracteres, en español dominicano natural, con "La Casa de Alofoke 3"
+  en al menos uno. Que den curiosidad sin mentir.
+- "descripcion": 2 frases de descripción para YouTube.
+No inventes nombres ni hechos que no se vean o se digan. No identifiques a nadie por su cara. Nada de insultos."""
+COVER_SCHEMA = {
+    "type": "object",
+    "properties": {"portadas": {"type": "array", "items": {"type": "string"}},
+                   "titulos": {"type": "array", "items": {"type": "string"}},
+                   "descripcion": {"type": "string"}},
+    "required": ["portadas", "titulos", "descripcion"],
+    "additionalProperties": False,
+}
+
+
+def best_cover_times(src, t_in, t_out, n=3):
+    """Segundos con las caras más grandes y claras (si hay detector), repartidos por el clip."""
+    span = max(1.0, t_out - t_in)
+    cands = [t_in + span * (k + 0.5) / 12 for k in range(12)]
+    scored = []
+    if smartcrop.available():
+        try:
+            import cv2
+            import numpy as np
+            det = None
+            for t in cands:
+                raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-ss", f"{t:.2f}", "-i", str(src), "-frames:v", "1",
+                                      "-vf", "scale=640:-2", "-f", "image2pipe", "-vcodec", "png", "-"],
+                                     capture_output=True, timeout=20).stdout
+                img = cv2.imdecode(np.frombuffer(raw, np.uint8), cv2.IMREAD_COLOR) if raw else None
+                if img is None:
+                    continue
+                if det is None:
+                    det = cv2.FaceDetectorYN.create(str(smartcrop.MODEL), "", (img.shape[1], img.shape[0]), 0.6, 0.3, 20)
+                det.setInputSize((img.shape[1], img.shape[0]))
+                _, faces = det.detect(img)
+                sc = max((f[2] * f[3] * f[-1] for f in faces), default=0) if faces is not None else 0
+                scored.append((float(sc), t))
+        except Exception:  # noqa: BLE001
+            scored = []
+    if not any(sc for sc, _ in scored):
+        return [t_in + span * f for f in (0.2, 0.5, 0.8)][:n]
+    scored.sort(reverse=True)
+    out = []
+    for _, t in scored:
+        if all(abs(t - o) >= span / 6 for o in out):
+            out.append(t)
+        if len(out) >= n:
+            break
+    while len(out) < n:
+        out.append(t_in + span * (len(out) + 1) / (n + 1))
+    return sorted(out)
+
+
+def job_covers(jid, d):
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    opts = dict(meta.get("opts") or {})
+    src_meta = json.loads(meta_path(opts["clip_id"]).read_text(encoding="utf-8"))
+    src = CLIPS / src_meta["file"]
+    t_in = float(opts.get("in") or 0)
+    t_out = float(opts.get("out") or src_meta.get("duration") or ffprobe_duration(src))
+    fmt = meta.get("format") or opts.get("format", "vertical")
+    W, H = FORMATS.get(fmt, FORMATS["vertical"])
+    update_job(jid, label="🖼️ Buscando las mejores caras…", progress=10)
+    times = best_cover_times(src, t_in, t_out)
+    hook = (opts.get("hook") or meta.get("hook") or "").split("|")[0].strip()
+    texts = [hook or "¡NO LO *CREO*! 😱", "", ""]
+    ai = {}
+    if ai_available():
+        update_job(jid, label="✨ La IA está escribiendo portadas y títulos…", progress=35)
+        try:
+            frames = [f for t in times for f in clip_frames(src, t, t + 0.1, n=1)]
+            prompt = (f"Hook actual: {hook.replace('*', '') or '(sin hook)'}\n"
+                      f"Lo que se dice: {(meta.get('transcript') or '')[:2500] or '(no hay transcripción)'}\n"
+                      "Escribe las portadas, los títulos y la descripción.")
+            ai = claude_json(COVER_SYSTEM, prompt, COVER_SCHEMA, 1200, images=frames)
+        except Exception as e:  # noqa: BLE001
+            ai = {"error": str(e)[:200]}
+    alts = [t.strip() for t in ai.get("portadas", []) if t.strip()]
+    texts[1] = alts[0] if alts else "¿QUÉ *PASÓ* AQUÍ? 👀"
+    texts[2] = alts[1] if len(alts) > 1 else (hook or "SE ARMÓ EL *LÍO*")
+    # tres looks distintos: el estilo del clip, uno elegante y uno de impacto
+    looks = [dict(cover_style=opts.get("hook_style") or "t:viral", hook_font=opts.get("hook_font")),
+             dict(cover_style="elegante", hook_font=None),
+             dict(cover_style="amarillo", hook_font=None)]
+    out = []
+    for i, (t, txt, lk) in enumerate(zip(times, texts, looks)):
+        update_job(jid, label=f"🖼️ Portada {i + 1} de 3…", progress=55 + i * 14)
+        o = dict(opts, cover_text=txt, cover_pos="centro", cover_size=125, **lk)
+        if not str(o["cover_style"]).startswith("t:"):
+            for k in ("tpl_badge", "tpl_icon", "tpl_accent", "tpl_panel"):
+                o.pop(k, None)
+        img = make_cover(src, t, o, W, H)
+        name = f"{d['clip_id']}_p{i + 1}.jpg"
+        img.save(CLIPS / name, quality=90)
+        out.append({"file": name, "text": txt, "t": round(t, 1), "style": lk["cover_style"]})
+    meta["cover_options"] = out
+    meta["yt_titles"] = [t.strip()[:100] for t in ai.get("titulos", []) if t.strip()][:3]
+    meta["yt_desc"] = (ai.get("descripcion") or "").strip()[:500]
+    save_meta(d["clip_id"], meta)
+    update_job(jid, result={"covers": out, "titles": meta["yt_titles"], "desc": meta["yt_desc"],
+                            "ai_error": ai.get("error")})
+
+
+@app.post("/api/covers")
+def api_covers():
+    d = request.json or {}
+    if not re.fullmatch(r"[A-Za-z0-9_]+", d.get("clip_id", "")) or not meta_path(d["clip_id"]).exists():
+        return jsonify(error="Clip no encontrado"), 404
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    opts = meta.get("opts") or {}
+    if not opts.get("clip_id") or not meta_path(opts["clip_id"]).exists():
+        return jsonify(error="La captura original de este clip ya no está: no se pueden sacar portadas nuevas."), 400
+    jid = new_job("portada", "🖼️ Haciendo 3 portadas…")
+    run_job(jid, job_covers, d)
+    return jsonify(job=jid)
+
+
+@app.post("/api/covers/use")
+def api_covers_use():
+    d = request.json or {}
+    if not re.fullmatch(r"[A-Za-z0-9_]+", d.get("clip_id", "")) or not meta_path(d["clip_id"]).exists():
+        return jsonify(error="Clip no encontrado"), 404
+    meta = json.loads(meta_path(d["clip_id"]).read_text(encoding="utf-8"))
+    names = [c["file"] for c in meta.get("cover_options") or []]
+    pick = d.get("file")
+    if pick not in names:
+        return jsonify(error="Esa portada no es de este clip"), 400
+    meta["cover"] = pick
+    if isinstance(d.get("yt_title"), str):
+        meta["yt_title"] = d["yt_title"][:100]
+    save_meta(d["clip_id"], meta)
     return jsonify(ok=True)
 
 

@@ -231,6 +231,13 @@
   .pllookb img{width:110px;border-radius:8px;background:#000;min-height:60px}
   .pllookf{display:grid;gap:6px;min-width:0}
   .pllookf label{display:grid;gap:2px;font-size:13px;color:var(--mut)}
+  .cvgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+  .cvgrid button{padding:0;border-radius:10px;overflow:hidden;border:2px solid transparent;background:#000;aspect-ratio:9/16}
+  .cvgrid button.on{border-color:var(--accent,#ff2d55)}
+  .cvgrid img{width:100%;height:100%;object-fit:cover;display:block}
+  .cvtitles{display:grid;gap:6px}
+  .cvtitles button{text-align:left;font-weight:700}
+  .cvtitles button.on{border-color:var(--accent,#ff2d55)}
   .editpv{width:100%;max-width:min(170px,32vh);display:block;margin:0 auto 8px;border-radius:10px;background:#000}
   .pilot.on{border-color:#7c3aed;box-shadow:0 0 0 1px #7c3aed55,0 10px 30px -12px #7c3aed}
   .plgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:6px 0}
@@ -256,7 +263,7 @@
 </head>
 <body>
 <header>
-  <h1>✂️ Clipper en Vivo</h1><span class="tag">LA CASA DE ALOFOKE 3</span><span class="mut" id="appVer" style="font-size:11px;margin-left:6px">v29-nov ✏️</span>
+  <h1>✂️ Clipper en Vivo</h1><span class="tag">LA CASA DE ALOFOKE 3</span><span class="mut" id="appVer" style="font-size:11px;margin-left:6px">v1-dic ✨</span>
   <a href="/logout" class="mut" style="margin-left:auto;text-decoration:none" title="Cerrar sesión">⎋</a>
   <span class="mut keys">Atajos: <kbd>M</kbd> marcar · <kbd>1</kbd>-<kbd>4</kbd> capturar · <kbd>I</kbd>/<kbd>O</kbd> entrada/salida</span>
 </header>
@@ -589,6 +596,12 @@
       <details class="esec" data-sec="subs"><summary>💬 Subtítulos <span class="sum" id="sumSubs"></span></summary>
         <label class="chk"><input type="checkbox" id="subs"> Activar subtítulos palabra por palabra <span class="mut" id="subsNote"></span></label>
         <div class="seg">
+          <label><input type="radio" name="substyle" value="pop"><span>✨ Pop</span></label>
+          <label><input type="radio" name="substyle" value="karaoke"><span>✨ Karaoke</span></label>
+          <label><input type="radio" name="substyle" value="neon"><span>✨ Neón</span></label>
+          <label><input type="radio" name="substyle" value="elegante"><span>✨ Elegante</span></label>
+        </div>
+        <div class="seg" style="margin-top:6px">
           <label><input type="radio" name="substyle" value="amarillo" checked><span>Amarillo</span></label>
           <label><input type="radio" name="substyle" value="verde"><span>Verde</span></label>
           <label><input type="radio" name="substyle" value="caja"><span>Caja</span></label>
@@ -599,6 +612,21 @@
           <label><input type="radio" name="subpos" value="centro"><span>Centro</span></label>
           <label><input type="radio" name="subpos" value="arriba"><span>Arriba</span></label>
         </div>
+        <label class="chk"><input type="checkbox" id="subsEmoji" checked> 😱 Emojis automáticos en las palabras fuertes (estilos ✨)</label>
+        <p class="mut" style="margin:4px 0 0">Los estilos ✨ animan la palabra que se dice y pintan en color las palabras clave y los nombres de 👥 participantes.</p>
+      </details>
+
+      <details class="esec" data-sec="ritmo"><summary>🎬 Ritmo y movimiento <span class="sum" id="sumRitmo"></span></summary>
+        <label class="f">✂️ Quitar silencios y pausas</label>
+        <div class="seg">
+          <label><input type="radio" name="silence" value="" checked><span>No</span></label>
+          <label><input type="radio" name="silence" value="suave"><span>Suave</span></label>
+          <label><input type="radio" name="silence" value="normal"><span>Normal</span></label>
+          <label><input type="radio" name="silence" value="agresivo"><span>Agresivo</span></label>
+        </div>
+        <label class="chk"><input type="checkbox" id="autoZoom"> 💥 Zoom automático cuando alguien grita o el volumen sube de golpe</label>
+        <label class="chk"><input type="checkbox" id="autoStickers"> 😱 Stickers que aparecen en esos momentos</label>
+        <p class="mut" style="margin:4px 0 0">Funcionan también en el piloto y en los clips automáticos si los guardas en 💾 Mi estilo.</p>
       </details>
 
       <details class="esec" data-sec="portada"><summary>🖼 Portada <span class="sum" id="sumCover"></span></summary>
@@ -728,6 +756,20 @@
     <button type="button" id="edCancel">Cancelar</button>
     <button type="button" class="pri" id="edGo">🎬 Rehacer con este texto</button>
   </div>
+</div></div>
+
+<div class="modal hidden" id="coversModal"><div>
+  <h2 style="margin:0 0 8px;font-size:18px">🖼️ Escoge la portada</h2>
+  <p class="mut" id="cvState" style="margin:0 0 8px">Buscando las mejores caras…</p>
+  <div class="cvgrid" id="cvGrid"></div>
+  <h3 style="font-size:14px;margin:12px 0 4px">▶️ Título para YouTube</h3>
+  <div id="cvTitles" class="cvtitles"><p class="mut" style="margin:0">Saldrán aquí si la IA está configurada.</p></div>
+  <p class="mut" id="cvDesc" style="margin:6px 0 0;white-space:pre-wrap"></p>
+  <div class="row" style="margin-top:10px">
+    <button type="button" id="cvClose">Cerrar</button>
+    <button type="button" class="pri" id="cvUse" disabled>✅ Usar esta portada</button>
+  </div>
+  <p class="mut" style="margin:6px 0 0">La portada escogida es la que bajas con ⬇ Portada y la que se ve en la lista. Súbela como portada en TikTok, Instagram o YouTube. El título escogido se copia al publicar en YouTube.</p>
 </div></div>
 
 <div class="modal hidden" id="viralModal"><div class="vdetail">
@@ -1204,6 +1246,8 @@ function updSummaries() {
   $('#sumFmt').textContent = '· ' + ({vertical: '9:16', cuadrado: '1:1', horizontal: '16:9'}[radio('fmt')]) + (radio('fmt') !== 'horizontal' ? ({fill: ' completa', smart: ' 🎯 sigue caras'}[radio('mode')] || ' borroso') : '');
   $('#sumWm').textContent = '· ' + ([$('#wm').value.trim(), $('#logoOn').checked ? 'logo' : ''].filter(Boolean).join(' + ') || 'ninguna') + (radio('wmmode') === 'movil' && $('#wm').value.trim() ? ' 🛡️' : '');
   $('#sumSubs').textContent = $('#subs').checked ? '· ' + radio('substyle') : '· apagados';
+  const rit = [radio('silence') ? '✂️ ' + radio('silence') : '', $('#autoZoom').checked ? '💥 zoom' : '', $('#autoStickers').checked ? '😱' : ''].filter(Boolean);
+  $('#sumRitmo').textContent = rit.length ? '· ' + rit.join(' · ') : '· apagado';
   $('#sumCover').textContent = $('#coverOn').checked ? '· al inicio' : '· no';
   $('#sumSpeed').textContent = '· ' + (radio('speed') === 'rapido' ? 'rápido' : 'calidad');
   $('#sumEnd').textContent = '· ' + ([$('#progOn').checked ? 'barra' : '', $('#endOn').checked ? 'cierre' : ''].filter(Boolean).join(' + ') || 'nada');
@@ -1242,7 +1286,8 @@ function getSettings() {
     ai_hook: $('#aiHookAuto').checked, progress_on: $('#progOn').checked, progress_pos: radio('progpos'),
     progress_color: $('#progColor').value, end_on: $('#endOn').checked, end_text1: $('#endText1').value,
     end_text2: $('#endText2').value || null, end_dur: +$('#endDur').value,
-    ctx_parts: $('#ctxParts').checked,
+    ctx_parts: $('#ctxParts').checked, subs_emoji: $('#subsEmoji').checked, silence: radio('silence'),
+    auto_zoom: $('#autoZoom').checked, auto_stickers: $('#autoStickers').checked,
   };
 }
 const SAVE_IDS = ['wm', 'wmPos', 'wmOp', 'logoOn', 'logoPos', 'logoSize', 'logoOp', 'subs', 'coverOn'];
@@ -1283,6 +1328,7 @@ function applyStyle(st) {
   val('progColor', st.progress_color); chk('endOn', st.end_on); val('endText1', st.end_text1);
   if (st.end_text2 !== undefined && st.end_text2 !== null) $('#endText2').value = st.end_text2; if (st.end_dur) $('#endDur').value = String(st.end_dur);
   chk('logoOn', st.logo); val('logoPos', st.logo_pos); val('logoSize', st.logo_size); val('logoOp', st.logo_op);
+  chk('subsEmoji', st.subs_emoji); if (st.silence !== undefined) setRadio('silence', st.silence || ''); chk('autoZoom', st.auto_zoom); chk('autoStickers', st.auto_stickers);
   chk('subs', st.subs); if (st.subs_style) setRadio('substyle', st.subs_style); if (st.subs_pos) setRadio('subpos', st.subs_pos);
   chk('coverOn', st.cover_first); if (st.speed) setRadio('speed', st.speed);
   if (st.format) setRadio('fmt', st.format); if (st.mode) setRadio('mode', st.mode);
@@ -1458,6 +1504,46 @@ $('#plFromEditor').onclick = () => {
   plLookPreview(); savePilot({look: plLookGet()}); toast('📋 El piloto usará el estilo del editor');
 };
 fetch('/api/style').then(r => r.json()).then(st => { window.myStyleCache = st; }).catch(() => {});
+
+// ---- 3 portadas para escoger y títulos de YouTube
+let cvClip = null, cvPick = null, cvTitle = null;
+async function openCovers(c) {
+  if (!c) return;
+  cvClip = c; cvPick = null; cvTitle = null;
+  $('#cvGrid').innerHTML = '<div class="mut">⏳</div><div class="mut">⏳</div><div class="mut">⏳</div>';
+  $('#cvTitles').innerHTML = ''; $('#cvDesc').textContent = ''; $('#cvUse').disabled = true;
+  $('#cvState').textContent = '👀 Buscando las mejores caras y escribiendo títulos…';
+  $('#coversModal').classList.remove('hidden');
+  try {
+    const {job} = await api('/api/covers', {clip_id: c.id});
+    for (let i = 0; i < 300; i++) {
+      await new Promise(r => setTimeout(r, 1000));
+      const j = await api('/api/job/' + job);
+      if (j.status === 'trabajando') { $('#cvState').textContent = j.label; continue; }
+      if (j.status === 'error') { $('#cvState').textContent = '❌ ' + j.error; return; }
+      const r = j.result || {};
+      $('#cvState').textContent = r.ai_error ? '⚠️ La IA no respondió; las portadas usan textos de ejemplo.' : 'Toca la que más te guste.';
+      $('#cvGrid').innerHTML = (r.covers || []).map(x => `<button type="button" data-cvf="${x.file}"><img src="/clips/${x.file}?t=${Date.now()}" alt="Portada"></button>`).join('');
+      $('#cvTitles').innerHTML = (r.titles || []).length ? r.titles.map((t, k) => `<button type="button" data-cvt="${k}">${t.replace(/</g, '&lt;')}</button>`).join('')
+        : '<p class="mut" style="margin:0">Sin títulos (necesita la clave de Anthropic en Railway).</p>';
+      $('#cvTitles').onclick = e => { const b = e.target.closest('[data-cvt]'); if (!b) return; cvTitle = r.titles[+b.dataset.cvt];
+        document.querySelectorAll('#cvTitles button').forEach(y => y.classList.toggle('on', y === b));
+        if (navigator.clipboard) navigator.clipboard.writeText(cvTitle).then(() => toast('📋 Título copiado')).catch(() => {}); };
+      $('#cvDesc').textContent = r.desc ? '📝 ' + r.desc : '';
+      break;
+    }
+  } catch (e) { $('#cvState').textContent = 'No se pudieron hacer las portadas.'; }
+}
+$('#cvGrid').onclick = e => { const b = e.target.closest('[data-cvf]'); if (!b) return; cvPick = b.dataset.cvf;
+  document.querySelectorAll('#cvGrid button').forEach(y => y.classList.toggle('on', y === b)); $('#cvUse').disabled = false; };
+$('#cvClose').onclick = () => $('#coversModal').classList.add('hidden');
+$('#cvUse').onclick = async () => {
+  if (!cvClip || !cvPick) return;
+  try {
+    await api('/api/covers/use', {clip_id: cvClip.id, file: cvPick, ...(cvTitle ? {yt_title: cvTitle} : {})});
+    $('#coversModal').classList.add('hidden'); toast('✅ Portada escogida'); lastSig = ''; refresh();
+  } catch (e) {}
+};
 
 // ---- editar el texto de un clip ya hecho
 let editing = null, edTimer;
@@ -1773,9 +1859,9 @@ function download(c) {
 // net: tiktok | instagram | facebook | whatsapp | fotos | copy
 function ytText(c, captionText) {  // título y descripción para YouTube (Shorts si es vertical)
   const base = (c.hook || c.label || '').split('|')[0].replace(/\*/g, '').replace(/\s+/g, ' ').trim();
-  const title = (base ? base.charAt(0) + base.slice(1).toLowerCase() : 'Momento') + ' | La Casa de Alofoke 3';
+  const title = c.yt_title || (c.yt_titles && c.yt_titles[0]) || ((base ? base.charAt(0) + base.slice(1).toLowerCase() : 'Momento') + ' | La Casa de Alofoke 3');
   const vertical = !c.format || c.format === 'vertical';
-  return title.slice(0, 100) + '\n\n' + withTags(captionText, 'tiktok').replace('#fyp #parati #viral #tiktokrd', '') + (vertical ? ' #Shorts' : '');
+  return title.slice(0, 100) + '\n\n' + (c.yt_desc ? c.yt_desc + '\n\n' : '') + withTags(captionText, 'tiktok').replace('#fyp #parati #viral #tiktokrd', '') + (vertical ? ' #Shorts' : '');
 }
 async function sendTo(c, net, captionText, btn) {
   const caption = net === 'fotos' ? '' : net === 'youtube' ? ytText(c, captionText) : withTags(captionText, net === 'copy' ? 'tiktok' : net);
@@ -1955,6 +2041,7 @@ function renderLists() {
         <button data-share="${c.id}" title="Compartir o Guardar en Fotos (TikTok, Instagram, Facebook…)">📲</button>
         <button data-pub="${c.id}" title="Publicar en TikTok, Instagram, Facebook…">🚀</button>
         ${c.opts ? `<button data-edit="${c.id}" title="Editar el texto, la letra o el estilo">✏️</button>` : ''}
+        ${c.opts ? `<button data-covers="${c.id}" title="3 portadas para escoger y títulos para YouTube">🖼️</button>` : ''}
         ${state.ai ? `<button data-rehook="${c.id}" title="Nuevo hook con IA según lo que pasa en este video">✨</button>` : ''}
         <button data-keep="${c.id}" class="keepb ${c.keep ? 'on' : ''}" title="Guardar (no se borra en la limpieza)">${c.keep ? '⭐' : '☆'}</button>
         <button data-views="${c.id}" title="Anotar vistas reales">📈</button>
@@ -1967,6 +2054,8 @@ document.body.addEventListener('click', async e => {
   if (sh) shareClip(state.clips.find(c => c.id === sh), e.target);
   const ap = e.target.dataset.approve, kp = e.target.dataset.keep, vw = e.target.dataset.views;
   if (vw) askViews(state.clips.find(c => c.id === vw));
+  const cv = e.target.dataset.covers;
+  if (cv) openCovers(state.clips.find(c => c.id === cv));
   const ed = e.target.dataset.edit;
   if (ed) openEdit(state.clips.find(c => c.id === ed));
   const rh = e.target.dataset.rehook;
