@@ -5,13 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Clipper">
-<meta name="theme-color" content="#0d0d10">
+<meta name="theme-color" content="#f4f2ef">
 <link rel="apple-touch-icon" href="/static/icons/icon-180.png">
 <link rel="icon" href="/static/icons/favicon.png">
 <link rel="manifest" href="/manifest.webmanifest">
 <title>Clipper en Vivo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <style>
   :root{--bg:#0d0d10;--card:#17171c;--line:#2a2a33;--txt:#f2f2f5;--mut:#9a9aa8;--acc:#ff2e63;--ok:#22c55e;--yel:#ffd60a}
   *{box-sizing:border-box}
@@ -259,11 +262,76 @@
   .qst.avisado{background:#3a3320;color:#ffe59a}.qst.error{background:#5b1620;color:#ffc2cb}
   .views{font-size:11px;color:#8ec5ff;padding:0 6px}
   .copy{font-size:12px;background:#0f0f13;border:1px dashed var(--line);border-radius:8px;padding:8px;margin-top:8px}
+
+  /* ================= Tema C · Claro y limpio (va al final: manda sobre lo de arriba) ================= */
+  :root{--bg:#f4f2ef;--card:#ffffff;--line:#e7e2dc;--txt:#1b1a1f;--mut:#6f6a73;--acc:#ff4f3a;--acc-soft:#ffe3de;
+    --ok:#1f9d55;--yel:#ffb703;--field:#f7f5f2;--btn:#f1ede8;--btn-h:#e9e3dc;--sel:#1b1a1f;--ai:#6d4aff;--ai-soft:#efeaff;
+    --shadow:0 1px 0 #ebe6e0,0 8px 24px -12px #3a2a1a26;color-scheme:light}
+  body{font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  header{background:#f4f2efeb;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border-bottom:1px solid var(--line);flex-wrap:nowrap}
+  .brand{display:flex;align-items:center;gap:10px;min-width:0}
+  .blogo{width:34px;height:34px;border-radius:10px;background:var(--acc);display:grid;place-items:center;font-size:18px;flex:0 0 auto;box-shadow:0 4px 12px -4px #ff4f3a99}
+  .brand h1{font-size:19px;font-weight:800;letter-spacing:-.02em;line-height:1;white-space:nowrap}
+  header .tag{display:block;background:none;color:var(--mut);padding:0;margin-top:3px;font-size:10px;letter-spacing:.08em;font-weight:700;white-space:nowrap}
+  #appVer{font-size:11px;white-space:nowrap}
+  .card{border:0;box-shadow:var(--shadow);border-radius:18px}
+  .card h2{color:var(--mut);font-weight:700;letter-spacing:.07em}
+  input[type=text],input[type=password],textarea,select{background:var(--field);border:1px solid var(--line);color:var(--txt)}
+  input:focus,textarea:focus,select:focus{outline:2px solid #ff4f3a55;outline-offset:1px;border-color:var(--acc)}
+  button,a.btn,.btnfile{background:var(--btn);border:1px solid transparent;color:var(--txt);border-radius:12px;font-weight:600}
+  button:hover,a.btn:hover{border-color:var(--line);background:var(--btn-h)}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff;box-shadow:0 6px 16px -8px #ff4f3a}
+  button.pri:hover{background:#f2432e;border-color:#f2432e}
+  button.ai{background:var(--ai);border-color:var(--ai);color:#fff}
+  .grid4 button.big{background:var(--txt);color:#fff;border-color:var(--txt);border-radius:14px}
+  .bar{background:#ece7e1}
+  .err{background:#fff1f0;border:1px solid #ffc9c2;color:#b42318}
+  .item,.final,.mom,.tplbox,.ckhelp,.sfxitem,.mk,.tbox{background:var(--field);border-color:var(--line)}
+  .final{background:#fff;box-shadow:var(--shadow);border:0;border-radius:14px}
+  .item.sel,.mom.on{border-color:var(--acc)}
+  .seg{border:0;background:var(--btn);border-radius:12px;padding:3px;gap:3px}
+  .seg label{border-radius:10px;color:var(--mut)}
+  .seg input:checked+span{color:var(--txt)}
+  .seg label:has(input:checked){background:#fff;box-shadow:0 1px 3px #0000001f;color:var(--txt)}
+  .styles button{background:#fff;border-color:var(--line)}
+  .styles button.sel{border-color:var(--acc)}
+  .styles img{background:#2b2018}
+  .styles span{background:#1b1a1fcc;color:#fff}
+  kbd{background:#fff;border-color:var(--line);color:var(--txt)}
+  .modal{background:#1b1a1f66;backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px)}
+  .modal>div{border:0;box-shadow:0 20px 60px -20px #00000059;border-radius:20px}
+  .hookcats button.on,.chips button.on{background:var(--txt);color:#fff;border-color:var(--txt)}
+  .aiopts button.on{border-color:var(--ai);background:var(--ai-soft)}
+  .sfxgrid button.sel{border-color:var(--acc);background:var(--acc-soft)}
+  .magic{background:linear-gradient(135deg,#fff4f1,#fff);border:1px solid #ffd9d1}
+  .pilot{border:1px solid #e6defd;background:linear-gradient(160deg,#f6f2ff,#fff 60%)}
+  .pilot.on{border-color:var(--ai);box-shadow:0 0 0 1px #6d4aff40,0 12px 30px -16px #6d4aff}
+  .switch span{background:#d9d4ce}
+  .switch input:checked+span{background:#34c759}
+  .tl{background:#ece7e1}
+  .tl-play{background:var(--txt)}
+  .nud #btnIn,.nud #btnOut{background:#fff4d6;border-color:#f5d48a}
+  .toast{box-shadow:0 10px 30px #0003}
+  .cvgrid button.on,.cvtitles button.on{border-color:var(--acc)}
+  .pllook{border-color:var(--line);background:#fff}
+  @media(max-width:980px){
+    header{padding:calc(8px + env(safe-area-inset-top)) 14px 8px}
+    .card{border-radius:18px}
+    .tabbar{background:#ffffffe6;border-top:1px solid var(--line)}
+    .tabbar button{color:var(--mut)}
+    .tabbar button span{width:44px;height:28px;border-radius:12px;display:grid;place-items:center;font-size:19px}
+    .tabbar button.on{color:var(--txt)}
+    .tabbar button.on span{background:var(--acc-soft)}
+    .install.show{background:#fff;border:0;box-shadow:0 14px 40px -10px #0000004d}
+    .vwrap{box-shadow:0 10px 18px -12px #0000004d}
+    body[data-tab=editor] #edBody:not(.hidden) .renderbar{background:#ffffffe6}
+    .fab{background:var(--acc);color:#fff;box-shadow:0 10px 26px -8px #ff4f3a}
+  }
 </style>
 </head>
 <body>
 <header>
-  <h1>✂️ Clipper en Vivo</h1><span class="tag">LA CASA DE ALOFOKE 3</span><span class="mut" id="appVer" style="font-size:11px;margin-left:6px">v1-dic ✨</span>
+  <div class="brand"><span class="blogo">✂️</span><div><h1>Clipper</h1><span class="tag">LA CASA DE ALOFOKE 3</span></div></div><span class="mut" id="appVer">v1-dic ☀️</span>
   <a href="/logout" class="mut" style="margin-left:auto;text-decoration:none" title="Cerrar sesión">⎋</a>
   <span class="mut keys">Atajos: <kbd>M</kbd> marcar · <kbd>1</kbd>-<kbd>4</kbd> capturar · <kbd>I</kbd>/<kbd>O</kbd> entrada/salida</span>
 </header>
@@ -440,7 +508,7 @@
         <textarea id="hook" placeholder="Ej: SE ARMÓ EL *LÍO* EN LA CASA 😱"></textarea>
         <p class="mut" style="margin:4px 0">*Entre asteriscos* = palabra resaltada en color. Los emojis salen a color.</p>
         <div class="row" id="aiHookRow" style="margin:6px 0">
-          <button type="button" id="aiHookBtn" style="background:#5b21b6;border-color:#7c3aed;flex:0 0 auto">✨ Hook con IA</button>
+          <button type="button" id="aiHookBtn" class="ai" style="flex:0 0 auto">✨ Hook con IA</button>
           <span class="mut" id="aiHookNote" style="flex:1"></span>
         </div>
         <div class="aiopts" id="aiHookOpts"></div>
@@ -796,7 +864,7 @@
     <button data-net="copy"><b>📋</b>Solo copiar copy</button>
   </div>
   <label class="f">Copy <button type="button" id="pubNewCopy" style="padding:2px 8px;font-size:12px;min-height:0;margin-left:6px">🎲 Otro</button>
-    <button type="button" id="pubAi" class="hidden" style="padding:2px 8px;font-size:12px;min-height:0;margin-left:4px;background:#5b21b6;border-color:#7c3aed">✨ Copy con IA</button></label>
+    <button type="button" id="pubAi" class="hidden" class="ai" style="padding:2px 8px;font-size:12px;min-height:0;margin-left:4px">✨ Copy con IA</button></label>
   <div id="aiOpts" class="aiopts"></div>
   <textarea id="pubCaption" rows="4"></textarea>
   <h3 style="font-size:14px;margin:12px 0 2px">🤖 Publicar automático (cuentas conectadas)</h3>

@@ -168,7 +168,7 @@ def manifest():
         "name": "Clipper en Vivo", "short_name": "Clipper", "lang": "es",
         "description": "Clips virales desde transmisiones en vivo",
         "start_url": "/", "scope": "/", "display": "standalone", "orientation": "portrait",
-        "background_color": "#0d0d10", "theme_color": "#0d0d10",
+        "background_color": "#f4f2ef", "theme_color": "#f4f2ef",
         "icons": [{"src": "/static/icons/icon-192.png", "sizes": "192x192", "type": "image/png"},
                   {"src": "/static/icons/icon-512.png", "sizes": "512x512", "type": "image/png"},
                   {"src": "/static/icons/maskable-512.png", "sizes": "512x512", "type": "image/png",
