@@ -1233,6 +1233,14 @@ _whisper = {}
 _whisper_lock = threading.Lock()
 
 
+def read_wav16k(path):
+    """WAV/audio -> numpy float32 mono a 16 kHz (lo convierte con ffmpeg si hace falta)."""
+    import numpy as np
+    raw = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", str(path), "-f", "s16le", "-ac", "1", "-ar", "16000", "-"],
+                         capture_output=True, timeout=600).stdout
+    return np.frombuffer(raw, np.int16).astype(np.float32) / 32768.0
+
+
 def transcribe_words(audio_path):
     try:
         from faster_whisper import WhisperModel
@@ -1241,7 +1249,8 @@ def transcribe_words(audio_path):
     with _whisper_lock:
         if "m" not in _whisper:
             _whisper["m"] = WhisperModel(WHISPER_MODEL, device="auto", compute_type="int8")
-    segments, _ = _whisper["m"].transcribe(str(audio_path), language="es",
+    # se le pasa el audio ya leído (16 kHz mono): así no depende de PyAV, que cambió y rompía la lectura
+    segments, _ = _whisper["m"].transcribe(read_wav16k(audio_path), language="es",
                                             word_timestamps=True, vad_filter=True)
     words = []
     for seg in segments:
