@@ -203,6 +203,20 @@ self.addEventListener('notificationclick', e => {
     return Response(js, mimetype="application/javascript", headers={"Cache-Control": "no-cache"})
 
 
+@app.errorhandler(Exception)
+def api_error(e):
+    """Cualquier fallo inesperado en /api/ responde con el motivo en español (no con una página en blanco)."""
+    from werkzeug.exceptions import HTTPException
+    if isinstance(e, HTTPException):
+        if request.path.startswith("/api/"):
+            return jsonify(error=f"{e.code}: {e.description}"), e.code
+        return e
+    app.logger.exception("Error en %s", request.path)
+    if request.path.startswith("/api/"):
+        return jsonify(error="Fallo interno del servidor: " + clean_error(e)[:300]), 500
+    return "Error interno", 500
+
+
 @app.get("/healthz")
 def healthz():
     return "ok"
@@ -1250,7 +1264,8 @@ def transcribe_words(audio_path):
         if "m" not in _whisper:
             _whisper["m"] = WhisperModel(WHISPER_MODEL, device="auto", compute_type="int8")
     # se le pasa el audio ya leído (16 kHz mono): así no depende de PyAV, que cambió y rompía la lectura
-    segments, _ = _whisper["m"].transcribe(read_wav16k(audio_path), language="es",
+    segments, _ = _whisper["m"].transcribe(read_wav16k(audio_path), language="es", beam_size=1, best_of=1,
+                                            condition_on_previous_text=False,
                                             word_timestamps=True, vad_filter=True)
     words = []
     for seg in segments:
@@ -3422,15 +3437,19 @@ def api_status():
                 clips.append(data)
         except Exception:  # noqa: BLE001
             pass
-    clips.sort(key=lambda c: c["created"], reverse=True)
+    clips.sort(key=lambda c: c.get("created") or 0, reverse=True)
     w = current_weights()
     for c in clips:
         v = c.get("viral")
         if v and v.get("parts"):
             v["score"] = weighted_score(v["parts"], w)
             v["level"] = "alto" if v["score"] >= 70 else "medio" if v["score"] >= 45 else "bajo"
-    with jobs_lock:
-        js = sorted(jobs.values(), key=lambda j: j["created"], reverse=True)[:30]
+    with jobs_lock:  # copias: otros hilos cambian los trabajos mientras se arma la respuesta
+        js = [dict(j) for j in sorted(jobs.values(), key=lambda j: j["created"], reverse=True)[:30]]
+    try:
+        chat_sum = chat.summary()
+    except Exception:  # noqa: BLE001
+        chat_sum = {"state": "…", "per_min": 0, "total": 0}
     return jsonify(
         recorder={"running": rec.running, "url": rec.url, "error": rec.error,
                   "buffer": rec.buffer_seconds(), "max": BUFFER_MIN * 60,
@@ -3439,9 +3458,9 @@ def api_status():
         cookies=COOKIES.exists(),
         markers=markers[:30], logo=LOGO.exists(), social=social.status(),
         public_base=public_base(), render_workers=RENDER_WORKERS, ai=ai_available(),
-        pilot={"cfg": pilot_cfg(), "state": pilot_state}, push=push_available(), push_count=len(push_subs()),
+        pilot={"cfg": pilot_cfg(), "state": dict(pilot_state)}, push=push_available(), push_count=len(push_subs()),
         queue_pending=sum(1 for i in queue_load() if i["status"] == "pendiente"), smart=_has_whisper(),
-        chat=chat.summary(), yt_health={k: yt_health[k] for k in ("ok", "checked", "msg")},
+        chat=chat_sum, yt_health={k: yt_health[k] for k in ("ok", "checked", "msg")},
         smartcrop=smartcrop.available(),
         disk={"clips_mb": folder_mb(CLIPS), "buffer_mb": folder_mb(BUF),
               "free_gb": round(shutil.disk_usage(DATA).free / 1e9, 1)},

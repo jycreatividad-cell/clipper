@@ -817,12 +817,25 @@
 <script src="/static/alofoke.js"></script>
 <script>
 const $ = s => document.querySelector(s);
-const api = async (path, body, method) => {
-  const r = await fetch(path, {method: method || (body ? 'POST' : 'GET'),
-    headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+// quiet = revisiones automáticas: si fallan no molestan con ventanas (se reintenta sola)
+const api = async (path, body, method, quiet) => {
+  let r;
+  try {
+    r = await fetch(path, {method: method || (body ? 'POST' : 'GET'),
+      headers: {'Content-Type': 'application/json'}, body: body ? JSON.stringify(body) : undefined});
+  } catch (e) {
+    const m = 'Sin conexión con la app. Revisa el internet y vuelve a intentar.';
+    if (!quiet) toast('📶 ' + m, 5000); throw new Error(m);
+  }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && j.login) { location.href = '/login?next=/'; throw new Error('login'); }
-  if (!r.ok) { alert(j.error || 'Error'); throw new Error(j.error); }
+  if (!r.ok) {
+    const m = j.error || ({502: 'El servidor se está reiniciando (Railway). Espera unos segundos y vuelve a intentar.',
+      503: 'El servidor está muy ocupado ahora mismo. Espera unos segundos.', 504: 'El servidor tardó demasiado en responder. Vuelve a intentar.',
+      413: 'El archivo es muy grande.'}[r.status] || `El servidor respondió ${r.status}. Vuelve a intentar.`);
+    if (!quiet) alert(m);
+    throw new Error(m);
+  }
   return j;
 };
 const fmt = s => { s = Math.max(0, s || 0); const m = Math.floor(s / 60); return m + ':' + (s % 60).toFixed(1).padStart(4, '0'); };
@@ -1518,7 +1531,7 @@ async function openCovers(c) {
     const {job} = await api('/api/covers', {clip_id: c.id});
     for (let i = 0; i < 300; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const j = await api('/api/job/' + job);
+      const j = await api('/api/job/' + job, null, null, true).catch(() => ({status: 'trabajando'}));
       if (j.status === 'trabajando') { $('#cvState').textContent = j.label; continue; }
       if (j.status === 'error') { $('#cvState').textContent = '❌ ' + j.error; return; }
       const r = j.result || {};
@@ -1588,7 +1601,7 @@ $('#edAi').onclick = async () => {
     const {job} = await api('/api/hook-ai', {clip_id: o.clip_id, in: o.in || 0, out: o.out || null});
     for (let i = 0; i < 240; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const j = await api('/api/job/' + job);
+      const j = await api('/api/job/' + job, null, null, true).catch(() => ({status: 'trabajando'}));
       if (j.status === 'trabajando') continue;
       if (j.status === 'error') { alert(j.error); break; }
       const r = j.result || {};
@@ -1647,7 +1660,7 @@ $('#aiHookBtn').onclick = async () => {
     const {job} = await api('/api/hook-ai', {clip_id: current.id, in: inT, out: outT});
     for (let i = 0; i < 240; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const j = await api('/api/job/' + job);
+      const j = await api('/api/job/' + job, null, null, true).catch(() => ({status: 'trabajando'}));
       if (j.status === 'trabajando') { b.textContent = j.label; continue; }
       if (j.status === 'error') { alert(j.error); break; }
       const r = j.result || {};
@@ -1772,7 +1785,7 @@ async function findMoments(body) {
   refresh();
   for (let i = 0; i < 300; i++) {
     await new Promise(r => setTimeout(r, 1000));
-    const j = await api('/api/job/' + job);
+    const j = await api('/api/job/' + job, null, null, true).catch(() => ({status: 'trabajando'}));
     if (j.status === 'listo') {
       const found = (j.result || {}).moments || [];
       detected = [...found, ...detected.filter(m => body.clip_id ? m.clip_id !== body.clip_id : m.kind !== 'anchor')];
@@ -1926,7 +1939,7 @@ $('#pubAi').onclick = async () => {
     const {job} = await api('/api/copy-ai', {clip_id: pubClip.id, hook: pubClip.hook, cat: pubClip.cat});
     for (let i = 0; i < 240; i++) {
       await new Promise(r => setTimeout(r, 1000));
-      const j = await api('/api/job/' + job);
+      const j = await api('/api/job/' + job, null, null, true).catch(() => ({status: 'trabajando'}));
       if (j.status === 'trabajando') { b.textContent = '✨ ' + j.label.replace(/…$/, '') + '…'; continue; }
       if (j.status === 'error') { alert(j.error); break; }
       const copys = (j.result || {}).copys || [];
@@ -2074,7 +2087,7 @@ document.body.addEventListener('click', async e => {
 
 let pubFromUrl = new URLSearchParams(location.search).get('pub');
 async function refresh() {
-  state = await api('/api/status');
+  state = await api('/api/status', null, null, true);
   const r = state.recorder;
   $('#recState').innerHTML = r.running
     ? `<span class="dot on"></span>Grabando · buffer ${fmtLong(r.buffer)} / ${fmtLong(r.max)}`
